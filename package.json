@@ -16,6 +16,7 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"api": "wrangler d1 migrations apply DB --local && wrangler dev --port 8787",
 		"test": "vitest run",
+		"vapid-keys": "node scripts/vapid-keys.mjs",
 		"deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
 	},
 	"dependencies": {

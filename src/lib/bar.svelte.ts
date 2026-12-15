@@ -156,6 +156,21 @@ class Bar {
 		}
 	}
 
+	/** Let a guest's order through to the bartender. */
+	accept(order: Order) {
+		return this.setStatus(order, 'waiting');
+	}
+
+	/** Turn a guest's order down. They are told on their phone. */
+	async decline(order: Order) {
+		await this.setVoided(order, true);
+	}
+
+	/** Signed links for an event's table QR codes, one per table. */
+	async tableCodes(eventId: string, tables: string[]) {
+		return (await api.tableCodes(this.#pin, eventId, tables)).codes;
+	}
+
 	/** Check for news more often while a screen needs it, such as the bartender's queue. */
 	watch(ms: number) {
 		const timer = setInterval(() => {

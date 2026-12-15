@@ -72,6 +72,12 @@ export interface BarEvent {
 	openBar?: boolean;
 	/** How many drinks the bar expects to pour, for the budget. */
 	expect?: number;
+	/** Guests can order from their own phones by scanning the event's table codes. */
+	guestOrders?: boolean;
+	/** Guest orders go straight into the queue instead of waiting for staff to accept them. */
+	autoAccept?: boolean;
+	/** Bumped to retire every table code printed so far. */
+	codeVersion?: number;
 }
 
 /** Everything except orders. Stored as one document. */
@@ -136,10 +142,23 @@ export interface Order {
 	status?: OrderStatus;
 	/** ISO timestamp of when the bartender marked it ready. */
 	readyAt?: string;
+	/** Sent by a guest from their own phone, rather than rung up by staff. */
+	guest?: GuestInfo;
 }
 
-export type OrderStatus = 'waiting' | 'ready' | 'served';
-export const ORDER_STATUSES: OrderStatus[] = ['waiting', 'ready', 'served'];
+export interface GuestInfo {
+	/** The table on the code the guest scanned. Empty means they collect at the bar. */
+	table: string;
+	/** What to call out, if the guest gave a name. */
+	name?: string;
+}
+
+/**
+ * Where the order is: sent by a guest and waiting for staff to accept it, waiting for the
+ * bartender, ready for the waiter to pick up, or served.
+ */
+export type OrderStatus = 'pending' | 'waiting' | 'ready' | 'served';
+export const ORDER_STATUSES: OrderStatus[] = ['pending', 'waiting', 'ready', 'served'];
 
 export interface OrderInput {
 	eventId: string;
@@ -147,11 +166,51 @@ export interface OrderInput {
 	lines: { recipeId: string; qty: number }[];
 }
 
+/** What a guest sends from their own phone. */
+export interface GuestOrderInput {
+	/** The signed code from the table the guest scanned. */
+	code: string;
+	payment: Payment;
+	lines: { recipeId: string; qty: number }[];
+	name?: string;
+	/** A random id this phone keeps, for the per-phone limits. */
+	device: string;
+	/** Answer to the bot check, when the bar has one switched on. */
+	check?: string;
+	/** A field people never see. Bots fill it in. */
+	website?: string;
+}
+
+/** What a guest can see of their own order. */
+export interface GuestOrderView {
+	id: string;
+	number: number;
+	at: string;
+	status: OrderStatus;
+	/** Staff turned it down, or the guest cancelled it. */
+	declined: boolean;
+	lines: OrderLine[];
+	total: number;
+	payment: Payment;
+	table: string;
+	name?: string;
+	readyAt?: string;
+	event: string;
+	currency: string;
+}
+
+/** Whether the code a guest scanned lets them order right now. */
+export type Ordering = { ok: true; table: string } | { ok: false; reason: string };
+
 /** What a guest sees: only drinks that can be made right now. */
 export interface PublicMenu {
 	rev: number;
 	currency: string;
 	event: { name: string; date: string; openBar?: boolean } | null;
+	/** Present when the guest scanned a table code. */
+	ordering?: Ordering;
+	/** Public keys the guest's phone needs: the bot check and push alerts. Absent when off. */
+	keys?: { check?: string; push?: string };
 	items: {
 		id: string;
 		name: string;
@@ -184,6 +243,10 @@ export type Op =
 	| { type: 'event.activate'; id: string | null }
 	| { type: 'event.openBar'; id: string; open: boolean }
 	| { type: 'event.expect'; id: string; drinks: number }
+	| { type: 'event.guestOrders'; id: string; on: boolean }
+	| { type: 'event.autoAccept'; id: string; on: boolean }
+	/** Retire every table code printed for this event so far. */
+	| { type: 'event.retireCodes'; id: string }
 	| { type: 'menu.add'; eventId: string; items: MenuItem[] }
 	| { type: 'menu.remove'; eventId: string; recipeId: string }
 	| { type: 'menu.price'; eventId: string; recipeId: string; price: number }

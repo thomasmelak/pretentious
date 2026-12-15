@@ -49,6 +49,14 @@ API:
 - `BAR_PIN` is the staff passphrase, stored as a secret. Required: without it nobody
   can sign in. Locally it comes from `.dev.vars`.
 - `ALLOWED_ORIGIN` is the site allowed to call the API. Defaults to any.
+- `GUEST_SECRET` (optional secret) signs the table QR codes. Without it they are signed
+  with a key made from `BAR_PIN`, so changing the passphrase retires every printed code.
+- `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (optional secrets) turn on "your order is
+  ready" alerts that arrive with the guest's screen off. Make a pair with
+  `npm run vapid-keys`. Without them guests keep their order page open to hear about it.
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` (optional) turn on Cloudflare Turnstile,
+  a free invisible bot check, on guest orders. Create a widget in the Cloudflare
+  dashboard under Turnstile and store both keys as secrets.
 
 App (build time):
 
@@ -68,6 +76,26 @@ npm run deploy                               # builds, migrates the database, de
 
 That hosts the API and the site together. To host the site on a static host instead,
 build it with `VITE_API_URL` pointing at the Worker.
+
+## Guests ordering from their phones
+
+Switch on "Guests order from their phones" on an event's menu page, make the table
+codes there and print them. A guest scans the code on their table, adds drinks and
+sends the order. They do not sign up or give any contact details. They get a private
+link to their order that shows its status live and can buzz their phone when it is
+ready (`src/routes/order/`, `src/service-worker.ts`).
+
+What keeps it from being abused (`src/lib/shared/guest.ts`, `worker/index.ts`):
+
+- A table code is signed by the server. It works only for its event, only while that
+  event is live with guest ordering on. "Retire all printed codes" voids every code
+  printed so far. Without a code the menu is browse-only.
+- By default every guest order waits for staff to tap Accept or Decline on the
+  Bartender or Orders screen before it reaches the queue.
+- Up to 6 drinks an order, 2 open orders per phone and 6 per table, plus rate limits
+  per phone, per network and per code. Phones and networks are counted by keyed hash
+  only; no addresses are stored.
+- A hidden field that only bots fill in, and Cloudflare Turnstile when it is set up.
 
 ## How availability works
 
