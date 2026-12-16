@@ -34,6 +34,21 @@ export const GUEST_LIMITS = {
 	windowMinutes: 10
 };
 
+/** Minutes a guest has to come and pay for an order they collect, unless the event says otherwise. */
+export const HOLD_MINUTES = 30;
+
+export const holdMinutes = (event: Pick<BarEvent, 'holdMinutes'> | undefined) => event?.holdMinutes ?? HOLD_MINUTES;
+
+/**
+ * Drinks collected at the bar are made only once the guest is there and has paid: the order
+ * holds their place until then. Table orders are made once staff accept them.
+ */
+export const paysFirst = (order: Pick<Order, 'guest'>) => Boolean(order.guest && !order.guest.table);
+
+/** When an unpaid pickup order expires. */
+export const holdUntil = (order: Order, event: Pick<BarEvent, 'holdMinutes'> | undefined) =>
+	new Date(new Date(order.at).getTime() + holdMinutes(event) * 60_000).toISOString();
+
 /** Longest name a guest can give for their order. */
 export const NAME_MAX = 24;
 /** Longest table label. */
@@ -104,7 +119,7 @@ export async function checkCode(secret: string, core: CoreState, code: string): 
 	if ((event.codeVersion ?? 0) !== read.version) {
 		return { ok: false, reason: 'This code has been retired. Ask for a fresh one.' };
 	}
-	return { ok: true, table: cleanTable(read.table) };
+	return { ok: true, table: cleanTable(read.table), holdMinutes: holdMinutes(event) };
 }
 
 function same(a: string, b: string): boolean {
@@ -140,7 +155,8 @@ export function buildGuestOrder(
 	const name = cleanName(input.name);
 	return {
 		...order,
-		status: event.autoAccept ? 'waiting' : 'pending',
+		// Drinks collected at the bar always wait for the guest to come and pay.
+		status: event.autoAccept && table ? 'waiting' : 'pending',
 		guest: { table: cleanTable(table), ...(name ? { name } : {}) }
 	};
 }
@@ -151,12 +167,15 @@ export const isOpen = (o: Order) => !o.voided && o.status !== 'served';
 /** What the guest who placed an order may see of it. `eventOrders` numbers it. */
 export function guestView(order: Order, eventOrders: Order[], core: CoreState): GuestOrderView {
 	const event = core.events.find((e) => e.id === order.eventId);
+	const held = order.status === 'pending' && !order.voided && paysFirst(order);
 	return {
 		id: order.id,
 		number: orderNumbers(eventOrders).get(order.id) ?? 0,
 		at: order.at,
 		status: order.status ?? 'served',
 		declined: order.voided,
+		...(order.expired ? { expired: true } : {}),
+		...(held ? { holdUntil: holdUntil(order, event) } : {}),
 		lines: order.lines,
 		total: order.total,
 		payment: order.payment,
@@ -172,7 +191,8 @@ export function guestView(order: Order, eventOrders: Order[], core: CoreState): 
 export const whereText = (table: string) => (table ? `to ${table}` : 'at the bar');
 
 /** The alert a guest gets about their order, or null when there is nothing to tell them. */
-export function alertText(view: Pick<GuestOrderView, 'number' | 'status' | 'declined' | 'table'>) {
+export function alertText(view: Pick<GuestOrderView, 'number' | 'status' | 'declined' | 'table' | 'expired'>) {
+	if (view.expired) return null;
 	if (view.declined) {
 		return {
 			title: `Order ${view.number} was not accepted`,

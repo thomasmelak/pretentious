@@ -92,8 +92,12 @@ What keeps it from being abused (`src/lib/shared/guest.ts`, `worker/index.ts`):
 - An ordering code is signed by the server. It works only for its event, only while that
   event is live with guest ordering on. "Retire all printed codes" voids every code
   printed so far. Without a code the menu is browse-only.
-- By default every guest order waits for staff to tap Accept or Decline on the
-  Bartender or Orders screen before it reaches the queue.
+- An order collected at the bar is held, not made: the bartender makes it only when the
+  guest comes to the bar, shows their number and pays (Paid cash / Paid card). If nobody
+  comes within the event's hold time (30 minutes unless changed on the event page) it
+  expires as a no-show, and that phone cannot order again at that event. Staff can also
+  mark a no-show by hand. A prank order costs nothing.
+- Table orders wait for staff to tap Accept or Decline, unless switched off per event.
 - Up to 6 drinks an order, 2 open orders per phone and 6 per table, plus rate limits
   per phone, per network and per code (a bar-wide code allows far more, since the
   whole crowd shares it). Phones and networks are counted by keyed hash

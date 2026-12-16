@@ -542,6 +542,8 @@
 				<span class="eyebrow">Total</span>
 				<b class="price">{money(roundTotal, currency)}</b>
 			</p>
+		{/if}
+		{#if !openBar && table}
 			<fieldset class="pay">
 				<legend>You pay when your drinks arrive</legend>
 				<label><input type="radio" bind:group={payment} value="digital" /> Card or phone</label>
@@ -557,8 +559,13 @@
 		<div bind:this={checkBox}></div>
 		{#if sendError}<p class="error" role="alert">{sendError}</p>{/if}
 		<p class="muted small">
-			{openBar ? 'On the house. ' : ''}{table ? `Your drinks come to ${table}.` : 'You get an order number. Collect your drinks at the bar.'}
-			We will tell you on this phone when they are ready.
+			{#if table}
+				{openBar ? 'On the house. ' : ''}Your drinks come to {table}. We will tell you on this phone
+				when they are ready.
+			{:else}
+				You get an order number. Come to the bar within {ordering?.ok ? ordering.holdMinutes : 30} minutes, show it
+				{openBar ? '' : 'and pay '}and we make your drinks then.
+			{/if}
 		</p>
 		<div class="row">
 			<button class="btn primary" disabled={sending || roundCount === 0}>

@@ -8,7 +8,7 @@ import {
 	suggest
 } from './shared/logic.ts';
 import { applyOp } from './shared/reducer.ts';
-import type { CoreState, Op, Order, OrderInput, OrderStatus } from './shared/types.ts';
+import type { CoreState, Op, Order, OrderInput, OrderStatus, Payment } from './shared/types.ts';
 
 const PIN_KEY = 'pp-bar-pin';
 const POLL_MS = 10_000;
@@ -126,9 +126,9 @@ class Bar {
 		}
 	}
 
-	async setVoided(order: Order, voided: boolean) {
+	async setVoided(order: Order, voided: boolean, noShow = false) {
 		try {
-			const res = await api.voidOrder(this.#pin, order.id, voided);
+			const res = await api.voidOrder(this.#pin, order.id, voided, noShow);
 			this.orders = this.orders.map((o) => (o.id === order.id ? res.order : o));
 		} catch (err) {
 			await this.#recover(err);
@@ -136,7 +136,7 @@ class Bar {
 	}
 
 	/** Move an order along (bartender to waiter to guest) straight away, then confirm it. */
-	async setStatus(order: Order, status: OrderStatus): Promise<boolean> {
+	async setStatus(order: Order, status: OrderStatus, payment?: Payment): Promise<boolean> {
 		const at = new Date().toISOString();
 		this.orders = this.orders.map((o) =>
 			o.id === order.id
@@ -145,7 +145,7 @@ class Bar {
 		);
 		this.#pending++;
 		try {
-			const res = await api.orderStatus(this.#pin, order.id, status);
+			const res = await api.orderStatus(this.#pin, order.id, status, payment);
 			this.#pending--;
 			this.orders = this.orders.map((o) => (o.id === order.id ? res.order : o));
 			return true;
@@ -156,9 +156,14 @@ class Bar {
 		}
 	}
 
-	/** Let a guest's order through to the bartender. */
-	accept(order: Order) {
-		return this.setStatus(order, 'waiting');
+	/** Let a guest's order through to the bartender, recording how they paid if they paid at the bar. */
+	accept(order: Order, payment?: Payment) {
+		return this.setStatus(order, 'waiting', payment);
+	}
+
+	/** A guest who never came to pay: void it, and close ordering from that phone for the event. */
+	async noShow(order: Order) {
+		await this.setVoided(order, true, true);
 	}
 
 	/** Turn a guest's order down. They are told on their phone. */

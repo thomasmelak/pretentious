@@ -23,21 +23,32 @@
 	let cancelling = $state(false);
 	let told = '';
 
-	const STEPS = [
-		{ id: 'pending', label: 'Sent' },
+	// Collected at the bar: made once the guest is there and has paid.
+	const pickup = $derived(Boolean(order && !order.table));
+	const STEPS = $derived([
+		{ id: 'pending', label: pickup ? (order?.payment === 'open' ? 'Come to the bar' : 'Pay at the bar') : 'Sent' },
 		{ id: 'waiting', label: 'Being made' },
 		{ id: 'ready', label: 'Ready' },
 		{ id: 'served', label: 'Served' }
-	] as const;
+	]);
+	let now = $state(Date.now());
+	const minutesLeft = $derived(
+		order?.holdUntil ? Math.max(0, Math.ceil((new Date(order.holdUntil).getTime() - now) / 60_000)) : null
+	);
 	const at = $derived(order ? STEPS.findIndex((s) => s.id === order!.status) : 0);
 	const drinks = $derived(order ? order.lines.reduce((n, l) => n + l.qty, 0) : 0);
 
 	const headline = $derived.by(() => {
 		if (!order) return '';
+		if (order.expired) return 'This order expired';
 		if (order.declined) return 'The bar could not take this order';
 		switch (order.status) {
 			case 'pending':
-				return 'Sent. The bar is having a look.';
+				return pickup
+					? order.payment === 'open'
+						? 'Come to the bar and show this number. We make it then.'
+						: 'Come to the bar, show this number and pay. We make it then.'
+					: 'Sent. The bar is having a look.';
 			case 'waiting':
 				return 'Accepted. Your drinks are being made.';
 			case 'ready':
@@ -96,6 +107,7 @@
 		void key;
 		load();
 		// Quick while the order is moving, and straight away when the guest comes back to the page.
+		const tick = setInterval(() => (now = Date.now()), 15_000);
 		const timer = setInterval(() => {
 			if (document.visibilityState === 'visible' && order?.status !== 'served' && !order?.declined) load();
 		}, 5000);
@@ -103,6 +115,7 @@
 		document.addEventListener('visibilitychange', onVisible);
 		return () => {
 			clearInterval(timer);
+			clearInterval(tick);
 			document.removeEventListener('visibilitychange', onVisible);
 		};
 	});
@@ -146,6 +159,21 @@
 				{headline}
 			</p>
 		{/key}
+
+		{#if minutesLeft !== null && !order.declined}
+			<p class="hold" class:soon={minutesLeft <= 5}>
+				{minutesLeft > 0
+					? `Held for you for ${minutesLeft} more ${minutesLeft === 1 ? 'minute' : 'minutes'}.`
+					: 'Your time is nearly up. Come to the bar now.'}
+				<span class="muted">After that it expires, and this phone cannot order again tonight.</span>
+			</p>
+		{/if}
+		{#if order.expired}
+			<p class="muted">
+				Nobody came to collect it in time, so ordering from this phone is closed for tonight. You can
+				still order at the bar.
+			</p>
+		{/if}
 
 		{#if !order.declined}
 			<ol class="steps">
@@ -194,7 +222,10 @@
 				{#if order.payment === 'open'}
 					<b>On the house</b>
 				{:else}
-					<b>{money(order.total, order.currency)} · {order.payment === 'cash' ? 'cash' : 'card or phone'}</b>
+					<b>
+						{money(order.total, order.currency)} ·
+						{pickup && order.status === 'pending' ? 'pay at the bar' : order.payment === 'cash' ? 'cash' : 'card or phone'}
+					</b>
 				{/if}
 			</p>
 		</section>
@@ -253,6 +284,20 @@
 	.headline.ready {
 		color: var(--gilt);
 		font-size: 28px;
+	}
+	.hold {
+		display: grid;
+		gap: 4px;
+		padding: 12px 16px;
+		border: 1px solid var(--gilt-deep);
+		color: var(--gilt);
+	}
+	.hold.soon {
+		border-color: var(--out);
+		color: var(--out);
+	}
+	.hold .muted {
+		font-size: 14px;
 	}
 	.steps {
 		list-style: none;

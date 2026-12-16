@@ -6,6 +6,7 @@ import type {
 	Order,
 	OrderInput,
 	OrderStatus,
+	Payment,
 	PublicMenu
 } from './shared/types.ts';
 
@@ -55,8 +56,8 @@ export const api = {
 	op: (pin: string, op: Op) => call<{ core: CoreState }>('/ops', { pin, body: { op } }),
 	order: (pin: string, input: OrderInput) =>
 		call<{ order: Order }>('/orders', { pin, body: input }),
-	voidOrder: (pin: string, id: string, voided: boolean) =>
-		call<{ order: Order }>('/orders/void', { pin, body: { id, voided } }),
-	orderStatus: (pin: string, id: string, status: OrderStatus) =>
-		call<{ order: Order }>('/orders/status', { pin, body: { id, status } })
+	voidOrder: (pin: string, id: string, voided: boolean, noShow = false) =>
+		call<{ order: Order }>('/orders/void', { pin, body: { id, voided, noShow } }),
+	orderStatus: (pin: string, id: string, status: OrderStatus, payment?: Payment) =>
+		call<{ order: Order }>('/orders/status', { pin, body: { id, status, payment } })
 };

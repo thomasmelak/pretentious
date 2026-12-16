@@ -8,6 +8,8 @@ import {
 	fromB64url,
 	GUEST_LIMITS,
 	guestView,
+	holdUntil,
+	paysFirst,
 	readCode,
 	signCode,
 	whoFor
@@ -44,7 +46,7 @@ test('a signed table code works only for its live event', async () => {
 	const core = bar();
 	const code = await signCode(SECRET, core.events[0], 'Table 4');
 	expect(readCode(code)?.table).toBe('Table 4');
-	expect(await checkCode(SECRET, core, code)).toEqual({ ok: true, table: 'Table 4' });
+	expect(await checkCode(SECRET, core, code)).toEqual({ ok: true, table: 'Table 4', holdMinutes: 30 });
 
 	// Signed with another secret, or changed by hand.
 	expect((await checkCode('other', core, code)).ok).toBe(false);
@@ -72,9 +74,29 @@ test('guest orders wait for staff unless the event accepts them straight away', 
 	expect(order.total).toBe(12);
 	expect(whoFor(order)).toBe('Table 4 · Sam script');
 
-	const auto = buildGuestOrder(bar([{ type: 'event.autoAccept', id: 'ev1', on: true }]), input('x'), '', 'o2', '2026-12-15T20:00:00Z');
-	expect(auto.status).toBe('waiting');
-	expect(whoFor(auto)).toBe('Bar pickup');
+	const autoCore = bar([{ type: 'event.autoAccept', id: 'ev1', on: true }]);
+	expect(buildGuestOrder(autoCore, input('x'), 'Table 4', 'o2', '2026-12-15T20:00:00Z').status).toBe('waiting');
+	// Collected at the bar: always held until the guest pays, whatever the setting.
+	const pickup = buildGuestOrder(autoCore, input('x'), '', 'o3', '2026-12-15T20:00:00Z');
+	expect(pickup.status).toBe('pending');
+	expect(paysFirst(pickup)).toBe(true);
+	expect(whoFor(pickup)).toBe('Bar pickup');
+});
+
+test('a pickup order is held for the event hold time, then shows as expired', () => {
+	const core = bar();
+	const order = buildGuestOrder(core, input('x'), '', 'a', '2026-12-15T20:00:00.000Z');
+	expect(guestView(order, [order], core).holdUntil).toBe('2026-12-15T20:30:00.000Z');
+	const longer = run([{ type: 'event.holdMinutes', id: 'ev1', minutes: 45 }], core);
+	expect(holdUntil(order, longer.events[0])).toBe('2026-12-15T20:45:00.000Z');
+	expect(() => run([{ type: 'event.holdMinutes', id: 'ev1', minutes: 2 }], core)).toThrow();
+	const expired = guestView({ ...order, voided: true, expired: true }, [order], core);
+	expect(expired).toMatchObject({ expired: true, declined: true });
+	expect(expired.holdUntil).toBeUndefined();
+	expect(alertText(expired)).toBeNull();
+	// Table orders are not held for payment.
+	const table = buildGuestOrder(core, input('x'), 'Table 1', 'b', '2026-12-15T20:00:00.000Z');
+	expect(guestView(table, [table], core).holdUntil).toBeUndefined();
 });
 
 test('a guest order is capped and priced by the bar, not the phone', () => {

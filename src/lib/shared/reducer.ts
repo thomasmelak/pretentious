@@ -254,6 +254,13 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 			else delete e.autoAccept;
 			break;
 		}
+		case 'event.holdMinutes': {
+			const e = event(op.id);
+			const n = Math.round(Number(op.minutes));
+			if (!Number.isFinite(n) || n < 5 || n > 240) throw new Error('Hold orders for 5 to 240 minutes.');
+			e.holdMinutes = n;
+			break;
+		}
 		case 'event.retireCodes': {
 			const e = event(op.id);
 			e.codeVersion = (e.codeVersion ?? 0) + 1;

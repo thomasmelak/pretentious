@@ -12,6 +12,7 @@ import {
 	cleanTable,
 	GUEST_LIMITS,
 	guestView,
+	holdMinutes,
 	signCode
 } from '../src/lib/shared/guest.ts';
 import { activeEvent, buildOrder, emptyCore, publicMenu } from '../src/lib/shared/logic.ts';
@@ -176,6 +177,7 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	if (route === 'POST /api/guest/orders') return json(env, await guestOrder(req, env), 201);
 
 	if (route === 'POST /api/guest/order') {
+		await expireUnpaid(env);
 		const order = await guestOwned(req, env);
 		return json(env, { order: await viewOf(env, order) });
 	}
@@ -209,6 +211,7 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	if (route === 'POST /api/login') return json(env, { ok: true });
 
 	if (route === 'GET /api/state') {
+		await expireUnpaid(env);
 		const [{ core }, orders] = await Promise.all([readCore(env), listOrders(env)]);
 		return json(env, { core, orders });
 	}
@@ -235,18 +238,26 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	}
 
 	if (route === 'POST /api/orders/void') {
-		const { id, voided } = await body<{ id: string; voided: boolean }>(req);
-		const order = await updateOrder(env, id, (o) => ({ ...o, voided: Boolean(voided) }));
+		const { id, voided, noShow } = await body<{ id: string; voided: boolean; noShow?: boolean }>(req);
+		// A no-show is voided too, and keeps that phone from ordering again at this event.
+		// Restoring an order clears it.
+		const order = await updateOrder(env, id, ({ expired: _, ...o }) => ({
+			...o,
+			voided: Boolean(voided),
+			...(voided && noShow && o.guest ? { expired: true } : {})
+		}));
 		// A guest whose order is turned down hears about it.
-		if (order.voided && order.guest) ctx.waitUntil(alertGuest(env, order, new URL(req.url).origin));
+		if (order.voided && order.guest && !order.expired) ctx.waitUntil(alertGuest(env, order, new URL(req.url).origin));
 		return json(env, { order });
 	}
 
 	if (route === 'POST /api/orders/status') {
-		const { id, status } = await body<{ id: string; status: OrderStatus }>(req);
+		const { id, status, payment } = await body<{ id: string; status: OrderStatus; payment?: string }>(req);
 		if (!ORDER_STATUSES.includes(status)) throw new HttpError(400, 'Unknown order status.');
 		const order = await updateOrder(env, id, (o) => ({
 			...o,
+			// How a guest paid at the bar, recorded as their order goes to the bartender.
+			...(o.guest && o.payment !== 'open' && (payment === 'cash' || payment === 'digital') ? { payment } : {}),
 			status,
 			readyAt: status === 'waiting' || status === 'pending' ? undefined : (o.readyAt ?? new Date().toISOString())
 		}));
@@ -354,6 +365,15 @@ async function guestOrder(req: Request, env: Env) {
 	if ((await recentHits(env, 'code', code, since)) >= perCode) throw tooMany('a few minutes');
 
 	const event = activeEvent(core)!;
+	await expireUnpaid(env, core);
+	const noShow = await env.DB.prepare(
+		"SELECT 1 AS n FROM orders WHERE device = ? AND event_id = ? AND json_extract(data, '$.expired') = 1 LIMIT 1"
+	)
+		.bind(device, event.id)
+		.first();
+	if (noShow) {
+		throw new HttpError(403, 'An earlier order from this phone was never collected, so ordering from it is closed tonight. Order at the bar.');
+	}
 	const open = await env.DB.prepare(
 		`SELECT
 			sum(CASE WHEN device = ?1 THEN 1 ELSE 0 END) AS mine,
@@ -402,6 +422,26 @@ async function guestOrder(req: Request, env: Env) {
 		)
 	]);
 	return { order: await viewOf(env, order, core), key };
+}
+
+/**
+ * Orders collected at the bar wait for the guest to come and pay. Ones nobody came for in
+ * time expire as no-shows. Run on every read that shows orders, so no timer is needed.
+ */
+async function expireUnpaid(env: Env, known?: CoreState) {
+	const core = known ?? (await readCore(env)).core;
+	const event = activeEvent(core);
+	if (!event) return;
+	const cutoff = new Date(Date.now() - holdMinutes(event) * 60_000).toISOString();
+	await env.DB.prepare(
+		`UPDATE orders SET data = json_set(data, '$.voided', json('true'), '$.expired', json('true'))
+		WHERE event_id = ? AND at < ? AND guest_key IS NOT NULL
+			AND json_extract(data, '$.guest.table') = ''
+			AND json_extract(data, '$.status') = 'pending'
+			AND json_extract(data, '$.voided') = 0`
+	)
+		.bind(event.id, cutoff)
+		.run();
 }
 
 /** The order a guest is asking about, if they hold its key. */

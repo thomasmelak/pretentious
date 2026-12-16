@@ -10,6 +10,7 @@
 	import { money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
 	import { drinkCost, menuBudget, menuRows, missing, pourCost } from '#lib/shared/logic.ts';
+	import { holdMinutes } from '#lib/shared/guest.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	const event = $derived(bar.core.events.find((e) => e.id === page.params.id));
@@ -190,13 +191,41 @@
 						onchange={(e) => bar.dispatch({ type: 'event.autoAccept', id: event.id, on: !e.currentTarget.checked })}
 					/>
 					<span>
-						<b>Accept each guest order first</b>
+						<b>Accept table orders first</b>
 						<span class="muted">
-							Guest orders wait on the Bartender and Orders screens for someone to tap Accept or
-							Decline. Turn this off to send them straight into the queue.
+							Orders from table codes wait on the Bartender and Orders screens for someone to tap
+							Accept or Decline. Turn this off to send them straight into the queue.
 						</span>
 					</span>
 				</label>
+
+				<form
+					class="card hold"
+					onsubmit={(e) => {
+						e.preventDefault();
+						const minutes = Number(new FormData(e.currentTarget).get('minutes'));
+						bar.dispatch({ type: 'event.holdMinutes', id: event.id, minutes }).then(
+							(ok) => ok && toasts.push(`Unpaid orders are held for ${minutes} minutes.`, 'ok')
+						);
+					}}
+				>
+					<span>
+						<b>Collected at the bar: made once paid</b>
+						<span class="muted">
+							An order from the bar-wide code holds the guest's place, but the bartender only makes
+							it when they come to the bar and pay. If nobody comes in time it expires as a no-show,
+							and that phone cannot order again at this event.
+						</span>
+					</span>
+					<label class="minutes">
+						Hold unpaid orders for
+						<span class="row">
+							<input name="minutes" type="number" min="5" max="240" step="5" value={holdMinutes(event)} required />
+							minutes
+							<button class="btn small">Save</button>
+						</span>
+					</label>
+				</form>
 
 				<div class="card codes-card">
 					<h2>Ordering codes</h2>
@@ -462,6 +491,34 @@
 	}
 	.guest-ordering .open-bar {
 		margin: 12px 0 0;
+	}
+	.hold {
+		margin-top: 12px;
+		display: grid;
+		gap: 12px;
+	}
+	.hold > span {
+		display: grid;
+		gap: 4px;
+	}
+	.hold b {
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--gilt);
+	}
+	.hold .row {
+		align-items: center;
+		gap: 10px;
+		text-transform: none;
+		letter-spacing: normal;
+		font-weight: 400;
+		font-size: 16px;
+		color: var(--vellum);
+	}
+	.hold input {
+		width: 90px;
 	}
 	.codes-card {
 		margin-top: 12px;

@@ -6,7 +6,7 @@
 	import Count from '#lib/components/Count.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
 	import GuestRequests from '#lib/components/GuestRequests.svelte';
-	import { whoFor } from '#lib/shared/guest.ts';
+	import { paysFirst, whoFor } from '#lib/shared/guest.ts';
 	import { clock, money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
 	import { menuRows, orderNumbers, profileOf, queue, roundsText, statusOf, totals } from '#lib/shared/logic.ts';
@@ -251,12 +251,12 @@
 							{o.lines.map((l) => `${l.qty} × ${l.name}`).join(', ')}
 							{#if !o.voided && statusOf(o) !== 'served'}
 								<span class="badge {statusOf(o) === 'ready' ? 'ok' : 'pick'}">
-									{statusOf(o) === 'ready' ? 'Ready' : statusOf(o) === 'pending' ? 'To accept' : 'At the bar'}
+									{statusOf(o) === 'ready' ? 'Ready' : statusOf(o) === 'pending' ? (paysFirst(o) ? 'To pay' : 'To accept') : 'At the bar'}
 								</span>
 							{/if}
 							{#if o.guest}<span class="muted">· {whoFor(o)}</span>{/if}
 						</span>
-						<span class="eyebrow pay-kind">{o.voided ? (o.guest ? 'Declined' : 'Voided') : o.payment === 'open' ? 'Open bar' : o.payment}</span>
+						<span class="eyebrow pay-kind">{o.voided ? (o.expired ? 'No-show' : o.guest ? 'Declined' : 'Voided') : o.payment === 'open' ? 'Open bar' : o.payment}</span>
 						<span class="price">{o.payment === 'open' ? '' : money(o.total, cur)}</span>
 						<button class="btn small quiet" onclick={() => bar.setVoided(o, !o.voided)}>
 							{o.voided ? 'Restore' : 'Void'}

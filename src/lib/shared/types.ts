@@ -78,6 +78,11 @@ export interface BarEvent {
 	autoAccept?: boolean;
 	/** Bumped to retire every table code printed so far. */
 	codeVersion?: number;
+	/**
+	 * How long a guest has to come to the bar and pay for an order they collect, in minutes.
+	 * After that it expires as a no-show. Unset means HOLD_MINUTES.
+	 */
+	holdMinutes?: number;
 }
 
 /** Everything except orders. Stored as one document. */
@@ -144,6 +149,8 @@ export interface Order {
 	readyAt?: string;
 	/** Sent by a guest from their own phone, rather than rung up by staff. */
 	guest?: GuestInfo;
+	/** A guest who never came to pay for it. Voided too. */
+	expired?: boolean;
 }
 
 export interface GuestInfo {
@@ -154,8 +161,9 @@ export interface GuestInfo {
 }
 
 /**
- * Where the order is: sent by a guest and waiting for staff to accept it, waiting for the
- * bartender, ready for the waiter to pick up, or served.
+ * Where the order is: sent by a guest and held (until staff accept it, or, for drinks
+ * collected at the bar, until the guest comes and pays), waiting for the bartender, ready
+ * for pickup, or served.
  */
 export type OrderStatus = 'pending' | 'waiting' | 'ready' | 'served';
 export const ORDER_STATUSES: OrderStatus[] = ['pending', 'waiting', 'ready', 'served'];
@@ -187,8 +195,12 @@ export interface GuestOrderView {
 	number: number;
 	at: string;
 	status: OrderStatus;
-	/** Staff turned it down, or the guest cancelled it. */
+	/** Staff turned it down, the guest cancelled it, or it expired. */
 	declined: boolean;
+	/** Nobody came to pay for it in time. */
+	expired?: boolean;
+	/** For drinks collected at the bar: pay and collect by then, or the order expires. */
+	holdUntil?: string;
 	lines: OrderLine[];
 	total: number;
 	payment: Payment;
@@ -200,7 +212,7 @@ export interface GuestOrderView {
 }
 
 /** Whether the code a guest scanned lets them order right now. */
-export type Ordering = { ok: true; table: string } | { ok: false; reason: string };
+export type Ordering = { ok: true; table: string; holdMinutes: number } | { ok: false; reason: string };
 
 /** What a guest sees: only drinks that can be made right now. */
 export interface PublicMenu {
@@ -247,6 +259,7 @@ export type Op =
 	| { type: 'event.autoAccept'; id: string; on: boolean }
 	/** Retire every table code printed for this event so far. */
 	| { type: 'event.retireCodes'; id: string }
+	| { type: 'event.holdMinutes'; id: string; minutes: number }
 	| { type: 'menu.add'; eventId: string; items: MenuItem[] }
 	| { type: 'menu.remove'; eventId: string; recipeId: string }
 	| { type: 'menu.price'; eventId: string; recipeId: string; price: number }
