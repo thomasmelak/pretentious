@@ -146,7 +146,7 @@
 
 	function bump(id: string, by: number) {
 		if (by > 0 && roundCount >= GUEST_LIMITS.drinksPerOrder) {
-			toasts.push(`Up to ${GUEST_LIMITS.drinksPerOrder} drinks an order, please. A waiter can take a bigger round.`);
+			toasts.push(`Up to ${GUEST_LIMITS.drinksPerOrder} drinks an order, please. Order bigger rounds at the bar.`);
 			return;
 		}
 		const next = Math.max(0, (round[id] ?? 0) + by);
@@ -323,7 +323,7 @@
 			{/if}
 			{#if ordering?.ok}
 				<p class="ordering">
-					Ordering {table ? `for ${table}` : 'for collection at the bar'}. Tap + to add a drink.
+					{table ? `Ordering for ${table}.` : 'Order here, collect at the bar.'} Tap + to add a drink.
 				</p>
 			{:else if ordering}
 				<p class="ordering off">{ordering.reason}</p>
@@ -549,15 +549,15 @@
 			</fieldset>
 		{/if}
 		<label class="name-field">
-			<span>A name to call out <i>(optional)</i></span>
-			<input bind:value={guestName} maxlength={NAME_MAX} autocomplete="nickname" placeholder="So we find you" />
+			<span>{table ? 'A name' : 'A name for the bartender to call'} <i>(optional)</i></span>
+			<input bind:value={guestName} maxlength={NAME_MAX} autocomplete="nickname" placeholder={table ? 'So we find you' : 'Or just listen for your number'} />
 		</label>
 		<!-- People never see this field. Bots fill it in. -->
 		<label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off" /></label>
 		<div bind:this={checkBox}></div>
 		{#if sendError}<p class="error" role="alert">{sendError}</p>{/if}
 		<p class="muted small">
-			{openBar ? 'On the house. ' : ''}{table ? `Your drinks come to ${table}.` : 'Collect your drinks at the bar.'}
+			{openBar ? 'On the house. ' : ''}{table ? `Your drinks come to ${table}.` : 'You get an order number. Collect your drinks at the bar.'}
 			We will tell you on this phone when they are ready.
 		</p>
 		<div class="row">

@@ -165,7 +165,7 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 			const secret = await guestSecret(env);
 			menu.ordering = secret
 				? await checkCode(secret, core, code)
-				: { ok: false, reason: 'Ordering from your phone is off. A waiter will take your order.' };
+				: { ok: false, reason: 'Ordering from your phone is off. Order at the bar.' };
 			if (menu.ordering.ok) menu.keys = publicKeys(env);
 		}
 		return json(env, menu);
@@ -183,7 +183,7 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	if (route === 'POST /api/guest/order/cancel') {
 		const mine = await guestOwned(req, env);
 		if (mine.status !== 'pending' || mine.voided) {
-			throw new HttpError(409, 'The bar has already started on it. Ask a waiter if you need to change it.');
+			throw new HttpError(409, 'The bar has already started on it. Ask at the bar if you need to change it.');
 		}
 		const order = await updateOrder(env, mine.id, (o) => ({ ...o, voided: true }));
 		await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(order.id).run();
@@ -303,7 +303,7 @@ async function recentHits(env: Env, kind: string, who: string, since: number): P
 	return row?.n ?? 0;
 }
 
-const tooMany = (wait: string) => new HttpError(429, `That is a lot of ordering. Please wait ${wait} and try again, or ask a waiter.`);
+const tooMany = (wait: string) => new HttpError(429, `That is a lot of ordering. Please wait ${wait} and try again, or order at the bar.`);
 
 /** The bot check, when the bar has one switched on. */
 async function passesCheck(env: Env, answer: unknown, ip: string): Promise<boolean> {
@@ -341,7 +341,7 @@ async function guestOrder(req: Request, env: Env) {
 
 	const { core } = await readCore(env);
 	const secret = await guestSecret(env);
-	if (!secret) throw new HttpError(503, 'Ordering from your phone is off. A waiter will take your order.');
+	if (!secret) throw new HttpError(503, 'Ordering from your phone is off. Order at the bar.');
 	const ordering = await checkCode(secret, core, input.code);
 	if (!ordering.ok) throw new HttpError(403, ordering.reason);
 
@@ -350,7 +350,8 @@ async function guestOrder(req: Request, env: Env) {
 	const device = await blind(env, 'device', deviceId);
 	const code = await blind(env, 'code', input.code);
 	if ((await recentHits(env, 'device', device, since)) >= GUEST_LIMITS.perDevice) throw tooMany('a few minutes');
-	if ((await recentHits(env, 'code', code, since)) >= GUEST_LIMITS.perCode) throw tooMany('a few minutes');
+	const perCode = ordering.table ? GUEST_LIMITS.perCode : GUEST_LIMITS.perBarCode;
+	if ((await recentHits(env, 'code', code, since)) >= perCode) throw tooMany('a few minutes');
 
 	const event = activeEvent(core)!;
 	const open = await env.DB.prepare(

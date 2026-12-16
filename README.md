@@ -79,21 +79,24 @@ build it with `VITE_API_URL` pointing at the Worker.
 
 ## Guests ordering from their phones
 
-Switch on "Guests order from their phones" on an event's menu page, make the table
-codes there and print them. A guest scans the code on their table, adds drinks and
-sends the order. They do not sign up or give any contact details. They get a private
+Switch on "Guests order from their phones" on an event's menu page and make the
+ordering code there. Leave the tables box empty for one code for the whole bar (for an
+event without tables, such as a beach bar): guests collect their drinks at the bar by
+order number. Or list tables for one code each, and drinks are brought to the table.
+A guest scans the code, adds drinks and sends the order. They do not sign up or give any contact details. They get a private
 link to their order that shows its status live and can buzz their phone when it is
 ready (`src/routes/order/`, `src/service-worker.ts`).
 
 What keeps it from being abused (`src/lib/shared/guest.ts`, `worker/index.ts`):
 
-- A table code is signed by the server. It works only for its event, only while that
+- An ordering code is signed by the server. It works only for its event, only while that
   event is live with guest ordering on. "Retire all printed codes" voids every code
   printed so far. Without a code the menu is browse-only.
 - By default every guest order waits for staff to tap Accept or Decline on the
   Bartender or Orders screen before it reaches the queue.
 - Up to 6 drinks an order, 2 open orders per phone and 6 per table, plus rate limits
-  per phone, per network and per code. Phones and networks are counted by keyed hash
+  per phone, per network and per code (a bar-wide code allows far more, since the
+  whole crowd shares it). Phones and networks are counted by keyed hash
   only; no addresses are stored.
 - A hidden field that only bots fill in, and Cloudflare Turnstile when it is set up.
 

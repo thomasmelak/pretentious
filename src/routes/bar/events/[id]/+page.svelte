@@ -21,7 +21,8 @@
 	const margin = $derived(budget ? budget.takings - budget.buySpend : 0);
 
 	// Table codes: the QR codes guests scan to order from their own phones.
-	let tablesText = $state('1-10');
+	// Empty means one code for the whole bar: guests collect their drinks there.
+	let tablesText = $state('');
 	let codes = $state<{ table: string; url: string; svg: string }[]>([]);
 	let making = $state(false);
 
@@ -168,14 +169,14 @@
 				onchange={(e) => {
 					const on = e.currentTarget.checked;
 					bar.dispatch({ type: 'event.guestOrders', id: event.id, on });
-					toasts.push(on ? 'Guests can order from their phones with a table code.' : 'Guest ordering is off. The menu is browse-only.', 'ok');
+					toasts.push(on ? 'Guests can order from their phones with the ordering code.' : 'Guest ordering is off. The menu is browse-only.', 'ok');
 				}}
 			/>
 			<span>
 				<b>Guests order from their phones</b>
 				<span class="muted">
-					Guests scan the code on their table, pick drinks and send them. No sign-up. They see when
-					the order is ready on their phone. Without a table code the menu stays browse-only.
+					Guests scan the ordering code, pick drinks and send them. No sign-up. They get an order
+					number and see on their phone when it is ready. Without the code the menu stays browse-only.
 				</span>
 			</span>
 		</label>
@@ -198,24 +199,25 @@
 				</label>
 
 				<div class="card codes-card">
-					<h2>Table codes</h2>
+					<h2>Ordering codes</h2>
 					<p class="muted">
-						One QR code per table. Each works only for {event.name}, only while it is live. Type
-						numbers, ranges like 1-12, or names, separated by commas. Leave it empty for one code
-						that means collect at the bar.
+						Leave this empty for one code for the whole bar: put it up at the bar and around the
+						event, and guests collect their drinks at the bar by order number. With tables, type
+						numbers, ranges like 1-12, or names, separated by commas, for one code each and
+						drinks brought to the table. Codes work only for {event.name}, only while it is live.
 					</p>
 					<div class="row">
-						<input bind:value={tablesText} aria-label="Tables" placeholder="1-12, Patio, Garden" />
+						<input bind:value={tablesText} aria-label="Tables (optional)" placeholder="Optional: 1-12, Patio" />
 						<button class="btn primary" onclick={makeCodes} disabled={making}>Make codes</button>
 						{#if codes.length}<button class="btn" onclick={() => print()}>Print</button>{/if}
 					</div>
 					{#if codes.length}
-						<ul class="codes" aria-label="Table codes">
+						<ul class="codes" class:single={codes.length === 1} aria-label="Ordering codes">
 							{#each codes as c (c.url)}
 								<li>
 									<div class="qr">{@html c.svg}</div>
-									<b>{c.table || 'Order at the bar'}</b>
-									<span>Scan to order</span>
+									<b>{c.table || 'Order from your phone'}</b>
+									<span>{c.table ? 'Scan to order' : 'Scan, order, collect at the bar'}</span>
 								</li>
 							{/each}
 						</ul>
@@ -477,6 +479,12 @@
 		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 		gap: 12px;
 	}
+	.codes.single {
+		grid-template-columns: minmax(0, 340px);
+	}
+	.codes.single .qr {
+		max-width: 300px;
+	}
 	.codes li {
 		display: grid;
 		justify-items: center;
@@ -527,6 +535,16 @@
 			position: absolute;
 			inset: 0 0 auto 0;
 			grid-template-columns: repeat(3, 1fr);
+		}
+		/* One code for the whole bar prints as a poster. */
+		.codes.single {
+			grid-template-columns: 1fr;
+		}
+		.codes.single .qr {
+			max-width: 70%;
+		}
+		.codes.single b {
+			font-size: 48px;
 		}
 	}
 	.open-bar.on {

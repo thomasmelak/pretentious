@@ -11,7 +11,7 @@ import { activeEvent, buildOrder, orderNumbers } from './logic.ts';
 import type { BarEvent, CoreState, GuestOrderInput, GuestOrderView, Order, Ordering } from './types.ts';
 
 export const GUEST_LIMITS = {
-	/** Drinks in one guest order. Bigger rounds go through a waiter. */
+	/** Drinks in one guest order. Bigger rounds are ordered at the bar. */
 	drinksPerOrder: 6,
 	/** Orders one phone can have open (not yet served) at a time. */
 	openPerDevice: 2,
@@ -19,10 +19,18 @@ export const GUEST_LIMITS = {
 	openPerTable: 6,
 	/** Orders in WINDOW_MINUTES from one phone. */
 	perDevice: 4,
-	/** Orders in WINDOW_MINUTES from one network address. A crowd can share one wifi. */
-	perNetwork: 20,
+	/**
+	 * Attempts in WINDOW_MINUTES from one network address. Generous: a crowd can share one
+	 * wifi, and mobile networks put many phones behind one address.
+	 */
+	perNetwork: 60,
 	/** Orders in WINDOW_MINUTES on one table code, wherever they come from. */
 	perCode: 12,
+	/**
+	 * Orders in WINDOW_MINUTES on a bar-wide code (no table), which the whole crowd shares.
+	 * Only a guard against a flood: the per-phone limits do the everyday work.
+	 */
+	perBarCode: 150,
 	windowMinutes: 10
 };
 
@@ -92,7 +100,7 @@ export async function checkCode(secret: string, core: CoreState, code: string): 
 	if (!event || event.id !== read.eventId) {
 		return { ok: false, reason: 'This code belongs to an event that is not on tonight.' };
 	}
-	if (!event.guestOrders) return { ok: false, reason: 'Ordering from your phone is off. A waiter will take your order.' };
+	if (!event.guestOrders) return { ok: false, reason: 'Ordering from your phone is off. Order at the bar.' };
 	if ((event.codeVersion ?? 0) !== read.version) {
 		return { ok: false, reason: 'This code has been retired. Ask for a fresh one.' };
 	}
@@ -127,7 +135,7 @@ export function buildGuestOrder(
 	const order = buildOrder(core, { eventId: event.id, payment: input.payment, lines: input.lines }, id, at);
 	const drinks = order.lines.reduce((n, l) => n + l.qty, 0);
 	if (drinks > GUEST_LIMITS.drinksPerOrder) {
-		throw new Error(`Up to ${GUEST_LIMITS.drinksPerOrder} drinks an order, please. A waiter can take a bigger round.`);
+		throw new Error(`Up to ${GUEST_LIMITS.drinksPerOrder} drinks an order, please. Order bigger rounds at the bar.`);
 	}
 	const name = cleanName(input.name);
 	return {
@@ -168,7 +176,7 @@ export function alertText(view: Pick<GuestOrderView, 'number' | 'status' | 'decl
 	if (view.declined) {
 		return {
 			title: `Order ${view.number} was not accepted`,
-			body: 'The bar could not take it this time. A waiter can help.'
+			body: 'The bar could not take it this time. Ask at the bar.'
 		};
 	}
 	if (view.status === 'ready') {

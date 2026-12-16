@@ -41,7 +41,7 @@
 			case 'waiting':
 				return 'Accepted. Your drinks are being made.';
 			case 'ready':
-				return order.table ? `Ready, and on its way to ${order.table}` : 'Ready. Collect it at the bar.';
+				return order.table ? `Ready, and on its way to ${order.table}` : 'Ready. Show this number at the bar.';
 			default:
 				return 'Served. Do enjoy.';
 		}
@@ -132,7 +132,15 @@
 <main class="wrap order">
 	{#if order}
 		<p class="eyebrow">{order.event}{order.name ? ` · for ${order.name}` : ''}</p>
-		<h1>Order {order.number}</h1>
+		{#if order.table}
+			<h1>Order {order.number}</h1>
+		{:else}
+			<!-- Collected at the bar: the number is what the guest shows and listens for. -->
+			<p class="pickup" class:ready={order.status === 'ready'}>
+				<span class="eyebrow">Your number</span>
+				<span class="number">{order.number}</span>
+			</p>
+		{/if}
 		{#key headline}
 			<p class="headline" class:ready={order.status === 'ready'} in:fade={{ duration: calm(300) }} aria-live="polite">
 				{headline}
@@ -211,6 +219,30 @@
 		display: grid;
 		gap: 18px;
 		text-align: center;
+	}
+	.pickup {
+		display: grid;
+		justify-items: center;
+		gap: 2px;
+	}
+	.pickup .number {
+		font-family: var(--f-display);
+		font-size: clamp(96px, 32vw, 160px);
+		line-height: 1;
+		color: var(--gilt);
+	}
+	.pickup.ready .number {
+		animation: glow 1.6s ease-in-out infinite alternate;
+	}
+	@keyframes glow {
+		to {
+			text-shadow: 0 0 28px rgb(226 185 136 / 0.7);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pickup.ready .number {
+			animation: none;
+		}
 	}
 	.headline {
 		font-family: var(--f-serif);
