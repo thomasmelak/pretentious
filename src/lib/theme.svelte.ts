@@ -4,6 +4,8 @@ import type { ThemeId } from './shared/types.ts';
 
 export interface Theme {
 	id: ThemeId;
+	/** Whose brand it is. Light and dark looks of one brand share its mark, icons and words. */
+	brand: 'peacock' | 'rosebar';
 	/** Shown in the settings switch. */
 	label: string;
 	/** The bar's name, for page titles and screen readers. */
@@ -19,6 +21,7 @@ export interface Theme {
 export const THEMES: Record<ThemeId, Theme> = {
 	peacock: {
 		id: 'peacock',
+		brand: 'peacock',
 		label: 'The Pretentious Peacock',
 		name: 'The Pretentious Peacock',
 		mark: head,
@@ -26,10 +29,21 @@ export const THEMES: Record<ThemeId, Theme> = {
 	},
 	rosebar: {
 		id: 'rosebar',
-		label: 'Rosebar, Addis Ababa',
+		brand: 'rosebar',
+		label: 'Rosebar, dark',
 		name: 'Rosebar',
 		mark: roseMark,
 		chrome: '#111010',
+		fonts:
+			'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Source+Sans+3:wght@400;600&display=swap'
+	},
+	'rosebar-light': {
+		id: 'rosebar-light',
+		brand: 'rosebar',
+		label: 'Rosebar, light',
+		name: 'Rosebar',
+		mark: roseMark,
+		chrome: '#FAF7F5',
 		fonts:
 			'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Source+Sans+3:wght@400;600&display=swap'
 	}
@@ -80,6 +94,13 @@ function paint(theme: Theme) {
 	if (theme.id === 'peacock') delete root.dataset.theme;
 	else root.dataset.theme = theme.id;
 	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.chrome);
+	// Tab icon, home-screen icon and app manifest. The house look's are the ones in the page;
+	// any other brand keeps its own copies in a folder named after it.
+	for (const link of document.querySelectorAll<HTMLLinkElement>('link[data-icon]')) {
+		link.dataset.house ??= link.getAttribute('href') ?? '';
+		const own = link.dataset.house.replace(/[^/]*$/, `${theme.brand}/${link.dataset.icon}`);
+		link.setAttribute('href', theme.id === 'peacock' ? link.dataset.house : own);
+	}
 	if (theme.fonts && !document.querySelector(`link[href="${theme.fonts}"]`)) {
 		const link = document.createElement('link');
 		link.rel = 'stylesheet';

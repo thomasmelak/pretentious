@@ -438,6 +438,8 @@ test('the look is one switch for the whole bar, and guests see it', () => {
 	core = applyOp(core, { type: 'theme.set', theme: 'rosebar' });
 	expect(core.theme).toBe('rosebar');
 	expect(publicMenu(core).theme).toBe('rosebar');
+	core = applyOp(core, { type: 'theme.set', theme: 'rosebar-light' });
+	expect(publicMenu(core).theme).toBe('rosebar-light');
 	core = applyOp(core, { type: 'theme.set', theme: 'peacock' });
 	expect(core.theme).toBeUndefined();
 	expect(() => applyOp(core, { type: 'theme.set', theme: 'nope' } as unknown as Op)).toThrow('Unknown theme.');
