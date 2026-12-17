@@ -1003,6 +1003,49 @@
 			animation: none;
 		}
 	}
+
+	/* Rosebar keeps the order sheet dark, like the rest of its screens. */
+	:global(:root[data-theme='rosebar']) dialog {
+		background: var(--olive-raised);
+		color: var(--vellum);
+		border: 1px solid var(--line);
+	}
+	:global(:root[data-theme='rosebar']) dialog::backdrop {
+		background: rgb(0 0 0 / 0.8);
+	}
+	:global(:root[data-theme='rosebar']) dialog h2,
+	:global(:root[data-theme='rosebar']) dialog .pay label,
+	:global(:root[data-theme='rosebar']) dialog .qty .btn {
+		color: var(--heading);
+	}
+	:global(:root[data-theme='rosebar']) dialog .eyebrow,
+	:global(:root[data-theme='rosebar']) dialog .muted,
+	:global(:root[data-theme='rosebar']) dialog fieldset.pay legend,
+	:global(:root[data-theme='rosebar']) dialog .name-field,
+	:global(:root[data-theme='rosebar']) dialog .btn.quiet {
+		color: var(--muted);
+	}
+	:global(:root[data-theme='rosebar']) dialog li,
+	:global(:root[data-theme='rosebar']) dialog .qty .btn,
+	:global(:root[data-theme='rosebar']) dialog .btn.quiet {
+		border-color: var(--line);
+	}
+	:global(:root[data-theme='rosebar']) dialog .price {
+		color: var(--gilt);
+	}
+	:global(:root[data-theme='rosebar']) dialog .btn.primary {
+		background: var(--gilt-fill);
+		border-color: var(--gilt-fill);
+		color: var(--on-gilt);
+	}
+	:global(:root[data-theme='rosebar']) dialog .pay input {
+		accent-color: var(--gilt-fill);
+	}
+	:global(:root[data-theme='rosebar']) dialog .name-field input {
+		color: var(--vellum);
+		background: var(--olive-deep);
+		border-color: var(--line);
+	}
 	.ordering {
 		margin-top: 14px;
 		color: var(--gilt);
