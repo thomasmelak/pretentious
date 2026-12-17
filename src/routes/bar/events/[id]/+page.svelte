@@ -1,4 +1,5 @@
 <script lang="ts">
+	import qrcode from 'qrcode-generator';
 	import { flip } from 'svelte/animate';
 	import { fade, slide } from 'svelte/transition';
 	import { page } from '$app/state';
@@ -9,6 +10,7 @@
 	import { money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
 	import { drinkCost, menuBudget, menuRows, missing, pourCost } from '#lib/shared/logic.ts';
+	import { holdMinutes } from '#lib/shared/guest.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	const event = $derived(bar.core.events.find((e) => e.id === page.params.id));
@@ -18,6 +20,53 @@
 	const plan = $derived(event?.expect ?? 100);
 	const budget = $derived(event ? menuBudget(bar.core, event, plan) : null);
 	const margin = $derived(budget ? budget.takings - budget.buySpend : 0);
+
+	// Table codes: the QR codes guests scan to order from their own phones.
+	// Empty means one code for the whole bar: guests collect their drinks there.
+	let tablesText = $state('');
+	let codes = $state<{ table: string; url: string; svg: string }[]>([]);
+	let making = $state(false);
+
+	/** "1-12, Patio" → Table 1 … Table 12, Patio. A blank list makes one code for bar pickup. */
+	function tableLabels(text: string): string[] {
+		const labels: string[] = [];
+		for (const part of text.split(/[,\n]/).map((p) => p.trim()).filter(Boolean)) {
+			const range = part.match(/^(\d{1,3})\s*[-–]\s*(\d{1,3})$/);
+			if (range) {
+				const [from, to] = [Number(range[1]), Number(range[2])].sort((a, b) => a - b);
+				for (let n = from; n <= Math.min(to, from + 199); n++) labels.push(`Table ${n}`);
+			} else labels.push(/^\d+$/.test(part) ? `Table ${part}` : part);
+		}
+		return labels.slice(0, 200);
+	}
+
+	async function makeCodes() {
+		if (!event || making) return;
+		making = true;
+		try {
+			const signed = await bar.tableCodes(event.id, tableLabels(tablesText));
+			const base = `${location.origin}${location.pathname}#/table/`;
+			codes = signed.map(({ table, code }) => {
+				const qr = qrcode(0, 'M');
+				qr.addData(base + code);
+				qr.make();
+				return { table, url: base + code, svg: qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) };
+			});
+		} catch (err) {
+			toasts.push(err instanceof Error ? err.message : 'Could not make the codes.', 'out');
+		} finally {
+			making = false;
+		}
+	}
+
+	async function retireCodes() {
+		if (!event) return;
+		if (!confirm('Retire every table code printed for this event? Guests will need the new ones to order.')) return;
+		if (await bar.dispatch({ type: 'event.retireCodes', id: event.id })) {
+			codes = [];
+			toasts.push('Old codes retired. Make and print fresh ones.', 'ok');
+		}
+	}
 
 	/** Pour cost bands, as the trade reads them: under a quarter is healthy, over a third is dear. */
 	const band = (share: number | null) => (share === null ? '' : share <= 0.25 ? 'good' : share <= 0.33 ? 'fair' : 'dear');
@@ -112,6 +161,104 @@
 			</span>
 		</span>
 	</label>
+
+	<section class="guest-ordering">
+		<label class="card open-bar" class:on={event.guestOrders}>
+			<input
+				type="checkbox"
+				checked={Boolean(event.guestOrders)}
+				onchange={(e) => {
+					const on = e.currentTarget.checked;
+					bar.dispatch({ type: 'event.guestOrders', id: event.id, on });
+					toasts.push(on ? 'Guests can order from their phones with the ordering code.' : 'Guest ordering is off. The menu is browse-only.', 'ok');
+				}}
+			/>
+			<span>
+				<b>Guests order from their phones</b>
+				<span class="muted">
+					Guests scan the ordering code, pick drinks and send them. No sign-up. They get an order
+					number and see on their phone when it is ready. Without the code the menu stays browse-only.
+				</span>
+			</span>
+		</label>
+
+		{#if event.guestOrders}
+			<div transition:slide={{ duration: calm(250) }}>
+				<label class="card open-bar" class:on={!event.autoAccept}>
+					<input
+						type="checkbox"
+						checked={!event.autoAccept}
+						onchange={(e) => bar.dispatch({ type: 'event.autoAccept', id: event.id, on: !e.currentTarget.checked })}
+					/>
+					<span>
+						<b>Accept table orders first</b>
+						<span class="muted">
+							Orders from table codes wait on the Bartender and Orders screens for someone to tap
+							Accept or Decline. Turn this off to send them straight into the queue.
+						</span>
+					</span>
+				</label>
+
+				<form
+					class="card hold"
+					onsubmit={(e) => {
+						e.preventDefault();
+						const minutes = Number(new FormData(e.currentTarget).get('minutes'));
+						bar.dispatch({ type: 'event.holdMinutes', id: event.id, minutes }).then(
+							(ok) => ok && toasts.push(`Unpaid orders are held for ${minutes} minutes.`, 'ok')
+						);
+					}}
+				>
+					<span>
+						<b>Collected at the bar: made once paid</b>
+						<span class="muted">
+							An order from the bar-wide code holds the guest's place, but the bartender only makes
+							it when they come to the bar and pay. If nobody comes in time it expires as a no-show,
+							and that phone cannot order again at this event.
+						</span>
+					</span>
+					<label class="minutes">
+						Hold unpaid orders for
+						<span class="row">
+							<input name="minutes" type="number" min="5" max="240" step="5" value={holdMinutes(event)} required />
+							minutes
+							<button class="btn small">Save</button>
+						</span>
+					</label>
+				</form>
+
+				<div class="card codes-card">
+					<h2>Ordering codes</h2>
+					<p class="muted">
+						Leave this empty for one code for the whole bar: put it up at the bar and around the
+						event, and guests collect their drinks at the bar by order number. With tables, type
+						numbers, ranges like 1-12, or names, separated by commas, for one code each and
+						drinks brought to the table. Codes work only for {event.name}, only while it is live.
+					</p>
+					<div class="row">
+						<input bind:value={tablesText} aria-label="Tables (optional)" placeholder="Optional: 1-12, Patio" />
+						<button class="btn primary" onclick={makeCodes} disabled={making}>Make codes</button>
+						{#if codes.length}<button class="btn" onclick={() => print()}>Print</button>{/if}
+					</div>
+					{#if codes.length}
+						<ul class="codes" class:single={codes.length === 1} aria-label="Ordering codes">
+							{#each codes as c (c.url)}
+								<li>
+									<div class="qr">{@html c.svg}</div>
+									<b>{c.table || 'Order from your phone'}</b>
+									<span>{c.table ? 'Scan to order' : 'Scan, order, collect at the bar'}</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					<p class="muted small">
+						Codes keep working until the event ends. If a photo of one gets passed around,
+						<button class="link" onclick={retireCodes}>retire all printed codes</button> and print new ones.
+					</p>
+				</div>
+			</div>
+		{/if}
+	</section>
 
 	<section>
 		<div class="section-head"><h2>On the menu</h2></div>
@@ -338,6 +485,124 @@
 		letter-spacing: 0.16em;
 		text-transform: uppercase;
 		color: var(--gilt);
+	}
+	.guest-ordering {
+		margin: -16px 0 28px;
+	}
+	.guest-ordering .open-bar {
+		margin: 12px 0 0;
+	}
+	.hold {
+		margin-top: 12px;
+		display: grid;
+		gap: 12px;
+	}
+	.hold > span {
+		display: grid;
+		gap: 4px;
+	}
+	.hold b {
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--gilt);
+	}
+	.hold .row {
+		align-items: center;
+		gap: 10px;
+		text-transform: none;
+		letter-spacing: normal;
+		font-weight: 400;
+		font-size: 16px;
+		color: var(--vellum);
+	}
+	.hold input {
+		width: 90px;
+	}
+	.codes-card {
+		margin-top: 12px;
+		display: grid;
+		gap: 12px;
+	}
+	.codes-card .row input {
+		flex: 1 1 220px;
+	}
+	.codes {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 12px;
+	}
+	.codes.single {
+		grid-template-columns: minmax(0, 340px);
+	}
+	.codes.single .qr {
+		max-width: 300px;
+	}
+	.codes li {
+		display: grid;
+		justify-items: center;
+		gap: 4px;
+		padding: 12px;
+		background: var(--vellum);
+		color: var(--ink);
+		text-align: center;
+		break-inside: avoid;
+	}
+	.codes .qr {
+		width: 100%;
+		max-width: 160px;
+	}
+	.codes .qr :global(svg) {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.codes b {
+		font-family: var(--f-display);
+		font-size: 22px;
+		font-weight: 400;
+	}
+	.codes span {
+		font-size: 12px;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+	}
+	.small {
+		font-size: 14px;
+	}
+	.link {
+		all: unset;
+		color: var(--gilt);
+		text-decoration: underline;
+		cursor: pointer;
+	}
+	@media print {
+		:global(body *) {
+			visibility: hidden;
+		}
+		.codes,
+		.codes :global(*) {
+			visibility: visible;
+		}
+		.codes {
+			position: absolute;
+			inset: 0 0 auto 0;
+			grid-template-columns: repeat(3, 1fr);
+		}
+		/* One code for the whole bar prints as a poster. */
+		.codes.single {
+			grid-template-columns: 1fr;
+		}
+		.codes.single .qr {
+			max-width: 70%;
+		}
+		.codes.single b {
+			font-size: 48px;
+		}
 	}
 	.open-bar.on {
 		border-color: var(--gilt);

@@ -1,7 +1,17 @@
-import type { CoreState, Op, Order, OrderInput, OrderStatus, PublicMenu } from './shared/types.ts';
+import type {
+	CoreState,
+	GuestOrderInput,
+	GuestOrderView,
+	Op,
+	Order,
+	OrderInput,
+	OrderStatus,
+	Payment,
+	PublicMenu
+} from './shared/types.ts';
 
 /** Where the API lives. Empty means "same origin" (dev proxy or single-server hosting). */
-const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+export const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 export class ApiError extends Error {
 	constructor(
@@ -32,14 +42,22 @@ async function call<T>(path: string, init: { pin?: string; body?: unknown } = {}
 }
 
 export const api = {
-	menu: () => call<PublicMenu>('/menu'),
+	menu: (code?: string) => call<PublicMenu>(code ? `/menu?code=${encodeURIComponent(code)}` : '/menu'),
+	guestOrder: (input: GuestOrderInput) => call<{ order: GuestOrderView; key: string }>('/guest/orders', { body: input }),
+	guestView: (id: string, key: string) => call<{ order: GuestOrderView }>('/guest/order', { body: { id, key } }),
+	guestCancel: (id: string, key: string) =>
+		call<{ order: GuestOrderView }>('/guest/order/cancel', { body: { id, key } }),
+	guestPush: (id: string, key: string, endpoint: string) =>
+		call<{ ok: true }>('/guest/order/push', { body: { id, key, endpoint } }),
+	tableCodes: (pin: string, eventId: string, tables: string[]) =>
+		call<{ codes: { table: string; code: string }[] }>('/guest/codes', { pin, body: { eventId, tables } }),
 	login: (pin: string) => call<{ ok: true }>('/login', { pin, body: {} }),
 	state: (pin: string) => call<{ core: CoreState; orders: Order[] }>('/state', { pin }),
 	op: (pin: string, op: Op) => call<{ core: CoreState }>('/ops', { pin, body: { op } }),
 	order: (pin: string, input: OrderInput) =>
 		call<{ order: Order }>('/orders', { pin, body: input }),
-	voidOrder: (pin: string, id: string, voided: boolean) =>
-		call<{ order: Order }>('/orders/void', { pin, body: { id, voided } }),
-	orderStatus: (pin: string, id: string, status: OrderStatus) =>
-		call<{ order: Order }>('/orders/status', { pin, body: { id, status } })
+	voidOrder: (pin: string, id: string, voided: boolean, noShow = false) =>
+		call<{ order: Order }>('/orders/void', { pin, body: { id, voided, noShow } }),
+	orderStatus: (pin: string, id: string, status: OrderStatus, payment?: Payment) =>
+		call<{ order: Order }>('/orders/status', { pin, body: { id, status, payment } })
 };

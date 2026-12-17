@@ -49,6 +49,14 @@ API:
 - `BAR_PIN` is the staff passphrase, stored as a secret. Required: without it nobody
   can sign in. Locally it comes from `.dev.vars`.
 - `ALLOWED_ORIGIN` is the site allowed to call the API. Defaults to any.
+- `GUEST_SECRET` (optional secret) signs the table QR codes. Without it they are signed
+  with a key made from `BAR_PIN`, so changing the passphrase retires every printed code.
+- `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (optional secrets) turn on "your order is
+  ready" alerts that arrive with the guest's screen off. Make a pair with
+  `npm run vapid-keys`. Without them guests keep their order page open to hear about it.
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` (optional) turn on Cloudflare Turnstile,
+  a free invisible bot check, on guest orders. Create a widget in the Cloudflare
+  dashboard under Turnstile and store both keys as secrets.
 
 App (build time):
 
@@ -68,6 +76,33 @@ npm run deploy                               # builds, migrates the database, de
 
 That hosts the API and the site together. To host the site on a static host instead,
 build it with `VITE_API_URL` pointing at the Worker.
+
+## Guests ordering from their phones
+
+Switch on "Guests order from their phones" on an event's menu page and make the
+ordering code there. Leave the tables box empty for one code for the whole bar (for an
+event without tables, such as a beach bar): guests collect their drinks at the bar by
+order number. Or list tables for one code each, and drinks are brought to the table.
+A guest scans the code, adds drinks and sends the order. They do not sign up or give any contact details. They get a private
+link to their order that shows its status live and can buzz their phone when it is
+ready (`src/routes/order/`, `src/service-worker.ts`).
+
+What keeps it from being abused (`src/lib/shared/guest.ts`, `worker/index.ts`):
+
+- An ordering code is signed by the server. It works only for its event, only while that
+  event is live with guest ordering on. "Retire all printed codes" voids every code
+  printed so far. Without a code the menu is browse-only.
+- An order collected at the bar is held, not made: the bartender makes it only when the
+  guest comes to the bar, shows their number and pays (Paid cash / Paid card). If nobody
+  comes within the event's hold time (30 minutes unless changed on the event page) it
+  expires as a no-show, and that phone cannot order again at that event. Staff can also
+  mark a no-show by hand. A prank order costs nothing.
+- Table orders wait for staff to tap Accept or Decline, unless switched off per event.
+- Up to 6 drinks an order, 2 open orders per phone and 6 per table, plus rate limits
+  per phone, per network and per code (a bar-wide code allows far more, since the
+  whole crowd shares it). Phones and networks are counted by keyed hash
+  only; no addresses are stored.
+- A hidden field that only bots fill in, and Cloudflare Turnstile when it is set up.
 
 ## How availability works
 

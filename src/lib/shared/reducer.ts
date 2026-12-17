@@ -242,6 +242,30 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 			else delete e.expect;
 			break;
 		}
+		case 'event.guestOrders': {
+			const e = event(op.id);
+			if (op.on) e.guestOrders = true;
+			else delete e.guestOrders;
+			break;
+		}
+		case 'event.autoAccept': {
+			const e = event(op.id);
+			if (op.on) e.autoAccept = true;
+			else delete e.autoAccept;
+			break;
+		}
+		case 'event.holdMinutes': {
+			const e = event(op.id);
+			const n = Math.round(Number(op.minutes));
+			if (!Number.isFinite(n) || n < 5 || n > 240) throw new Error('Hold orders for 5 to 240 minutes.');
+			e.holdMinutes = n;
+			break;
+		}
+		case 'event.retireCodes': {
+			const e = event(op.id);
+			e.codeVersion = (e.codeVersion ?? 0) + 1;
+			break;
+		}
 		case 'event.delete': {
 			s.events = s.events.filter((e) => e.id !== op.id);
 			if (s.activeEventId === op.id) s.activeEventId = null;

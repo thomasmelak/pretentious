@@ -304,14 +304,15 @@ export interface Totals {
 	drinks: number;
 }
 
-/** Cash, digital and overall takings. Voided orders are ignored. */
+/** Cash, digital and overall takings. Voided orders, and guest orders not yet accepted, are ignored. */
 export function totals(orders: Order[]): Totals {
 	let cash = 0;
 	let digital = 0;
 	let count = 0;
 	let drinks = 0;
 	for (const o of orders) {
-		if (o.voided) continue;
+		// A guest order counts once staff accept it.
+		if (o.voided || o.status === 'pending') continue;
 		count++;
 		drinks += o.lines.reduce((n, l) => n + l.qty, 0);
 		if (o.payment === 'cash') cash += cents(o.total);

@@ -1,19 +1,47 @@
 /**
  * The Pretentious Peacock API, as a Cloudflare Worker backed by a D1 database.
  *
- * Guests read the live menu without signing in; everything else needs the bar
+ * Guests read the live menu without signing in, and with a table code they can order and
+ * follow their order (see src/lib/shared/guest.ts). Everything else needs the bar
  * passphrase (the BAR_PIN secret).
  */
-import { buildOrder, emptyCore, publicMenu } from '../src/lib/shared/logic.ts';
+import {
+	b64url,
+	buildGuestOrder,
+	checkCode,
+	cleanTable,
+	GUEST_LIMITS,
+	guestView,
+	holdMinutes,
+	signCode
+} from '../src/lib/shared/guest.ts';
+import { activeEvent, buildOrder, emptyCore, publicMenu } from '../src/lib/shared/logic.ts';
 import { applyOp } from '../src/lib/shared/reducer.ts';
 import { ORDER_STATUSES } from '../src/lib/shared/types.ts';
-import type { CoreState, Op, Order, OrderInput, OrderStatus } from '../src/lib/shared/types.ts';
+import type {
+	CoreState,
+	GuestOrderInput,
+	Op,
+	Order,
+	OrderInput,
+	OrderStatus,
+	PublicMenu
+} from '../src/lib/shared/types.ts';
+import { pushEndpointAllowed, sendPush, type VapidKeys } from './push.ts';
 
 interface Env {
 	DB: D1Database;
 	ASSETS?: Fetcher;
 	BAR_PIN?: string;
 	ALLOWED_ORIGIN?: string;
+	/** Signs table codes. Falls back to one made from BAR_PIN, so changing either retires every code. */
+	GUEST_SECRET?: string;
+	/** Push alerts for guests (npm run vapid-keys makes a pair). Without them guests keep the page open. */
+	VAPID_PUBLIC_KEY?: string;
+	VAPID_PRIVATE_KEY?: string;
+	/** Cloudflare Turnstile, an invisible bot check on guest orders. Off unless both are set. */
+	TURNSTILE_SITE_KEY?: string;
+	TURNSTILE_SECRET?: string;
 }
 
 class HttpError extends Error {
@@ -89,7 +117,10 @@ async function writeOp(env: Env, op: Op): Promise<CoreState> {
 					.run();
 		if (result.meta.changes === 1) {
 			if (op.type === 'event.delete') {
-				await env.DB.prepare('DELETE FROM orders WHERE event_id = ?').bind(op.id).run();
+				await env.DB.batch([
+					env.DB.prepare('DELETE FROM push_subs WHERE order_id IN (SELECT id FROM orders WHERE event_id = ?)').bind(op.id),
+					env.DB.prepare('DELETE FROM orders WHERE event_id = ?').bind(op.id)
+				]);
 			}
 			return next;
 		}
@@ -124,21 +155,63 @@ async function body<T>(req: Request): Promise<T> {
 	}
 }
 
-async function api(req: Request, env: Env, path: string): Promise<Response> {
+async function api(req: Request, env: Env, path: string, ctx: ExecutionContext): Promise<Response> {
 	const route = `${req.method} ${path}`;
 
 	if (route === 'GET /api/menu') {
 		const { core } = await readCore(env);
-		return json(env, publicMenu(core));
+		const menu: PublicMenu = publicMenu(core);
+		const code = new URL(req.url).searchParams.get('code');
+		if (code) {
+			const secret = await guestSecret(env);
+			menu.ordering = secret
+				? await checkCode(secret, core, code)
+				: { ok: false, reason: 'Ordering from your phone is off. Order at the bar.' };
+			if (menu.ordering.ok) menu.keys = publicKeys(env);
+		}
+		return json(env, menu);
 	}
 
 	if (route === 'GET /api/health') return json(env, { ok: true, pinSet: Boolean(env.BAR_PIN) });
+
+	if (route === 'POST /api/guest/orders') return json(env, await guestOrder(req, env), 201);
+
+	if (route === 'POST /api/guest/order') {
+		await expireUnpaid(env);
+		const order = await guestOwned(req, env);
+		return json(env, { order: await viewOf(env, order) });
+	}
+
+	if (route === 'POST /api/guest/order/cancel') {
+		const mine = await guestOwned(req, env);
+		if (mine.status !== 'pending' || mine.voided) {
+			throw new HttpError(409, 'The bar has already started on it. Ask at the bar if you need to change it.');
+		}
+		const order = await updateOrder(env, mine.id, (o) => ({ ...o, voided: true }));
+		await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(order.id).run();
+		return json(env, { order: await viewOf(env, order) });
+	}
+
+	if (route === 'POST /api/guest/order/push') {
+		const { endpoint } = await body<{ endpoint?: string }>(req.clone());
+		const order = await guestOwned(req, env);
+		if (!pushEndpointAllowed(endpoint)) throw new HttpError(400, 'Alerts are not available on this browser.');
+		const { n } = (await env.DB.prepare('SELECT count(*) AS n FROM push_subs WHERE order_id = ?')
+			.bind(order.id)
+			.first<{ n: number }>()) ?? { n: 0 };
+		if (n >= 3) throw new HttpError(429, 'Alerts are already on for this order.');
+		await env.DB.prepare('INSERT OR IGNORE INTO push_subs (order_id, endpoint) VALUES (?, ?)')
+			.bind(order.id, endpoint)
+			.run();
+		return json(env, { ok: true });
+	}
 
 	await requireBartender(req, env);
 
 	if (route === 'POST /api/login') return json(env, { ok: true });
 
 	if (route === 'GET /api/state') {
+		await expireUnpaid(env);
 		const [{ core }, orders] = await Promise.all([readCore(env), listOrders(env)]);
 		return json(env, { core, orders });
 	}
@@ -165,33 +238,265 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
 	}
 
 	if (route === 'POST /api/orders/void') {
-		const { id, voided } = await body<{ id: string; voided: boolean }>(req);
-		return json(env, { order: await updateOrder(env, id, (o) => ({ ...o, voided: Boolean(voided) })) });
+		const { id, voided, noShow } = await body<{ id: string; voided: boolean; noShow?: boolean }>(req);
+		// A no-show is voided too, and keeps that phone from ordering again at this event.
+		// Restoring an order clears it.
+		const order = await updateOrder(env, id, ({ expired: _, ...o }) => ({
+			...o,
+			voided: Boolean(voided),
+			...(voided && noShow && o.guest ? { expired: true } : {})
+		}));
+		// A guest whose order is turned down hears about it.
+		if (order.voided && order.guest && !order.expired) ctx.waitUntil(alertGuest(env, order, new URL(req.url).origin));
+		return json(env, { order });
 	}
 
 	if (route === 'POST /api/orders/status') {
-		const { id, status } = await body<{ id: string; status: OrderStatus }>(req);
+		const { id, status, payment } = await body<{ id: string; status: OrderStatus; payment?: string }>(req);
 		if (!ORDER_STATUSES.includes(status)) throw new HttpError(400, 'Unknown order status.');
 		const order = await updateOrder(env, id, (o) => ({
 			...o,
+			// How a guest paid at the bar, recorded as their order goes to the bartender.
+			...(o.guest && o.payment !== 'open' && (payment === 'cash' || payment === 'digital') ? { payment } : {}),
 			status,
-			readyAt: status === 'waiting' ? undefined : (o.readyAt ?? new Date().toISOString())
+			readyAt: status === 'waiting' || status === 'pending' ? undefined : (o.readyAt ?? new Date().toISOString())
 		}));
+		if (order.guest && (status === 'ready' || status === 'served')) {
+			ctx.waitUntil(alertGuest(env, order, new URL(req.url).origin));
+		}
 		return json(env, { order });
+	}
+
+	if (route === 'POST /api/guest/codes') {
+		const { eventId, tables } = await body<{ eventId: string; tables: string[] }>(req);
+		const { core } = await readCore(env);
+		const event = core.events.find((e) => e.id === eventId);
+		if (!event) throw new HttpError(404, 'That event no longer exists.');
+		const secret = await guestSecret(env);
+		if (!secret) throw new HttpError(503, 'The bar passphrase is not set on the server.');
+		const labels = [...new Set((Array.isArray(tables) ? tables : []).map(cleanTable))].slice(0, 200);
+		const codes = await Promise.all(
+			(labels.length ? labels : ['']).map(async (table) => ({ table, code: await signCode(secret, event, table) }))
+		);
+		return json(env, { codes });
 	}
 
 	throw new HttpError(404, 'Not found.');
 }
 
+// ---------------------------------------------------------------------------------------
+// Guests
+
+async function guestSecret(env: Env): Promise<string | null> {
+	if (env.GUEST_SECRET) return env.GUEST_SECRET;
+	if (!env.BAR_PIN) return null;
+	return b64url(await sha256(`pretentious-peacock table codes:${env.BAR_PIN}`));
+}
+
+function publicKeys(env: Env): PublicMenu['keys'] {
+	const keys: NonNullable<PublicMenu['keys']> = {};
+	if (env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) keys.check = env.TURNSTILE_SITE_KEY;
+	if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) keys.push = env.VAPID_PUBLIC_KEY;
+	return keys;
+}
+
+/** A keyed hash, so the rate limits can count phones and networks without keeping them. */
+async function blind(env: Env, kind: string, value: string): Promise<string> {
+	return b64url((await sha256(`${(await guestSecret(env)) ?? ''}:${kind}:${value}`)).slice(0, 16));
+}
+
+const keyHash = async (key: string) => b64url(await sha256(`order-key:${key}`));
+
+async function recentHits(env: Env, kind: string, who: string, since: number): Promise<number> {
+	const row = await env.DB.prepare('SELECT count(*) AS n FROM guest_hits WHERE kind = ? AND who = ? AND at > ?')
+		.bind(kind, who, since)
+		.first<{ n: number }>();
+	return row?.n ?? 0;
+}
+
+const tooMany = (wait: string) => new HttpError(429, `That is a lot of ordering. Please wait ${wait} and try again, or order at the bar.`);
+
+/** The bot check, when the bar has one switched on. */
+async function passesCheck(env: Env, answer: unknown, ip: string): Promise<boolean> {
+	if (!env.TURNSTILE_SECRET || !env.TURNSTILE_SITE_KEY) return true;
+	if (typeof answer !== 'string' || !answer || answer.length > 4096) return false;
+	const form = new FormData();
+	form.append('secret', env.TURNSTILE_SECRET);
+	form.append('response', answer);
+	if (ip) form.append('remoteip', ip);
+	try {
+		const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
+		const outcome = (await res.json()) as { success?: boolean };
+		return outcome.success === true;
+	} catch {
+		return false;
+	}
+}
+
+async function guestOrder(req: Request, env: Env) {
+	const input = await body<GuestOrderInput>(req);
+	const ip = req.headers.get('cf-connecting-ip') ?? '';
+	const now = Date.now();
+	const since = now - GUEST_LIMITS.windowMinutes * 60_000;
+
+	// Every attempt counts against the network, so guessing and hammering slow down too.
+	const network = await blind(env, 'network', ip || 'unknown');
+	if ((await recentHits(env, 'network', network, since)) >= GUEST_LIMITS.perNetwork) throw tooMany('a few minutes');
+	await env.DB.batch([
+		env.DB.prepare('INSERT INTO guest_hits (kind, who, at) VALUES (?, ?, ?)').bind('network', network, now),
+		env.DB.prepare('DELETE FROM guest_hits WHERE at < ?').bind(now - 24 * 3600_000)
+	]);
+
+	// Bots fill in every field, including the one people never see.
+	if (input.website) throw new HttpError(400, 'That order did not go through.');
+
+	const { core } = await readCore(env);
+	const secret = await guestSecret(env);
+	if (!secret) throw new HttpError(503, 'Ordering from your phone is off. Order at the bar.');
+	const ordering = await checkCode(secret, core, input.code);
+	if (!ordering.ok) throw new HttpError(403, ordering.reason);
+
+	const deviceId = String(input.device ?? '');
+	if (!/^[A-Za-z0-9_-]{16,64}$/.test(deviceId)) throw new HttpError(400, 'Reload the menu and try again.');
+	const device = await blind(env, 'device', deviceId);
+	const code = await blind(env, 'code', input.code);
+	if ((await recentHits(env, 'device', device, since)) >= GUEST_LIMITS.perDevice) throw tooMany('a few minutes');
+	const perCode = ordering.table ? GUEST_LIMITS.perCode : GUEST_LIMITS.perBarCode;
+	if ((await recentHits(env, 'code', code, since)) >= perCode) throw tooMany('a few minutes');
+
+	const event = activeEvent(core)!;
+	await expireUnpaid(env, core);
+	const noShow = await env.DB.prepare(
+		"SELECT 1 AS n FROM orders WHERE device = ? AND event_id = ? AND json_extract(data, '$.expired') = 1 LIMIT 1"
+	)
+		.bind(device, event.id)
+		.first();
+	if (noShow) {
+		throw new HttpError(403, 'An earlier order from this phone was never collected, so ordering from it is closed tonight. Order at the bar.');
+	}
+	const open = await env.DB.prepare(
+		`SELECT
+			sum(CASE WHEN device = ?1 THEN 1 ELSE 0 END) AS mine,
+			sum(CASE WHEN ?2 != '' AND json_extract(data, '$.guest.table') = ?2 THEN 1 ELSE 0 END) AS tables
+		FROM orders
+		WHERE event_id = ?3 AND guest_key IS NOT NULL
+			AND json_extract(data, '$.voided') = 0
+			AND json_extract(data, '$.status') IN ('pending', 'waiting', 'ready')`
+	)
+		.bind(device, ordering.table, event.id)
+		.first<{ mine: number | null; tables: number | null }>();
+	if ((open?.mine ?? 0) >= GUEST_LIMITS.openPerDevice) {
+		throw new HttpError(429, 'You have drinks on the way already. Order more once they arrive.');
+	}
+	if ((open?.tables ?? 0) >= GUEST_LIMITS.openPerTable) {
+		throw new HttpError(429, 'Your table has plenty on the way. Order more once it arrives.');
+	}
+
+	if (!(await passesCheck(env, input.check, ip))) {
+		throw new HttpError(403, 'We could not tell you are human. Reload the menu and try again.');
+	}
+
+	let order: Order;
+	try {
+		order = buildGuestOrder(core, input, ordering.table, crypto.randomUUID(), new Date(now).toISOString());
+	} catch (err) {
+		throw new HttpError(400, err instanceof Error ? err.message : 'That order did not work.');
+	}
+	const key = b64url(crypto.getRandomValues(new Uint8Array(18)));
+	await env.DB.batch([
+		env.DB.prepare('INSERT INTO orders (id, event_id, at, data, guest_key, device) VALUES (?, ?, ?, ?, ?, ?)').bind(
+			order.id,
+			order.eventId,
+			order.at,
+			JSON.stringify(order),
+			await keyHash(key),
+			device
+		),
+		env.DB.prepare('INSERT INTO guest_hits (kind, who, at) VALUES (?, ?, ?), (?, ?, ?)').bind(
+			'device',
+			device,
+			now,
+			'code',
+			code,
+			now
+		)
+	]);
+	return { order: await viewOf(env, order, core), key };
+}
+
+/**
+ * Orders collected at the bar wait for the guest to come and pay. Ones nobody came for in
+ * time expire as no-shows. Run on every read that shows orders, so no timer is needed.
+ */
+async function expireUnpaid(env: Env, known?: CoreState) {
+	const core = known ?? (await readCore(env)).core;
+	const event = activeEvent(core);
+	if (!event) return;
+	const cutoff = new Date(Date.now() - holdMinutes(event) * 60_000).toISOString();
+	await env.DB.prepare(
+		`UPDATE orders SET data = json_set(data, '$.voided', json('true'), '$.expired', json('true'))
+		WHERE event_id = ? AND at < ? AND guest_key IS NOT NULL
+			AND json_extract(data, '$.guest.table') = ''
+			AND json_extract(data, '$.status') = 'pending'
+			AND json_extract(data, '$.voided') = 0`
+	)
+		.bind(event.id, cutoff)
+		.run();
+}
+
+/** The order a guest is asking about, if they hold its key. */
+async function guestOwned(req: Request, env: Env): Promise<Order> {
+	const { id, key } = await body<{ id?: string; key?: string }>(req);
+	if (typeof id !== 'string' || typeof key !== 'string' || key.length > 64) {
+		throw new HttpError(404, 'We cannot find that order.');
+	}
+	const row = await env.DB.prepare('SELECT data, guest_key FROM orders WHERE id = ?')
+		.bind(id)
+		.first<{ data: string; guest_key: string | null }>();
+	if (!row?.guest_key || row.guest_key !== (await keyHash(key))) throw new HttpError(404, 'We cannot find that order.');
+	return JSON.parse(row.data);
+}
+
+async function viewOf(env: Env, order: Order, known?: CoreState) {
+	const core = known ?? (await readCore(env)).core;
+	const { results } = await env.DB.prepare('SELECT data FROM orders WHERE event_id = ?')
+		.bind(order.eventId)
+		.all<{ data: string }>();
+	return guestView(order, results.map((r) => JSON.parse(r.data)), core);
+}
+
+/** Wake the guest's phone. Its service worker then asks what happened and says so. */
+async function alertGuest(env: Env, order: Order, origin: string) {
+	const done = order.voided || order.status === 'served';
+	const { results } = await env.DB.prepare('SELECT endpoint FROM push_subs WHERE order_id = ?')
+		.bind(order.id)
+		.all<{ endpoint: string }>();
+	if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && order.status !== 'served') {
+		const keys: VapidKeys = { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY };
+		for (const { endpoint } of results) {
+			try {
+				const alive = await sendPush(keys, endpoint, origin);
+				if (!alive) {
+					await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ? AND endpoint = ?').bind(order.id, endpoint).run();
+				}
+			} catch (err) {
+				console.warn('Push failed', err);
+			}
+		}
+	}
+	// Nothing more to say about a finished order: forget where to say it.
+	if (done) await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(order.id).run();
+}
+
 export default {
-	async fetch(req: Request, env: Env): Promise<Response> {
+	async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 		const { pathname } = new URL(req.url);
 		if (pathname.startsWith('/api/')) {
 			if (req.method === 'OPTIONS') {
 				return new Response(null, { status: 204, headers: corsHeaders(env) });
 			}
 			try {
-				return await api(req, env, pathname);
+				return await api(req, env, pathname, ctx);
 			} catch (err) {
 				if (err instanceof HttpError) return json(env, { error: err.message }, err.status);
 				console.error(err);

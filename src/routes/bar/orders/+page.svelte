@@ -5,6 +5,8 @@
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
+	import GuestRequests from '#lib/components/GuestRequests.svelte';
+	import { paysFirst, whoFor } from '#lib/shared/guest.ts';
 	import { clock, money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
 	import { menuRows, orderNumbers, profileOf, queue, roundsText, statusOf, totals } from '#lib/shared/logic.ts';
@@ -93,6 +95,7 @@
 </div>
 
 {#if event}
+	<GuestRequests />
 	{#if ready.length}
 		<section class="pickup" aria-label="Ready for pickup" aria-live="polite">
 			{#each ready as o (o.id)}
@@ -109,7 +112,7 @@
 						{/each}
 					</span>
 					<div>
-						<span class="eyebrow">Ready for pickup · Order {numbers.get(o.id)}</span>
+						<span class="eyebrow">Ready for pickup · Order {numbers.get(o.id)}{o.guest ? ` · ${whoFor(o)}` : ''}</span>
 						<p><b>{roundsText(o)}</b> {o.lines.reduce((n, l) => n + l.qty, 0) === 1 ? 'is' : 'are'} ready for you.</p>
 					</div>
 					<button class="btn primary small" onclick={() => pickedUp(o)}>Picked up</button>
@@ -248,11 +251,12 @@
 							{o.lines.map((l) => `${l.qty} × ${l.name}`).join(', ')}
 							{#if !o.voided && statusOf(o) !== 'served'}
 								<span class="badge {statusOf(o) === 'ready' ? 'ok' : 'pick'}">
-									{statusOf(o) === 'ready' ? 'Ready' : 'At the bar'}
+									{statusOf(o) === 'ready' ? 'Ready' : statusOf(o) === 'pending' ? (paysFirst(o) ? 'To pay' : 'To accept') : 'At the bar'}
 								</span>
 							{/if}
+							{#if o.guest}<span class="muted">· {whoFor(o)}</span>{/if}
 						</span>
-						<span class="eyebrow pay-kind">{o.voided ? 'Voided' : o.payment === 'open' ? 'Open bar' : o.payment}</span>
+						<span class="eyebrow pay-kind">{o.voided ? (o.expired ? 'No-show' : o.guest ? 'Declined' : 'Voided') : o.payment === 'open' ? 'Open bar' : o.payment}</span>
 						<span class="price">{o.payment === 'open' ? '' : money(o.total, cur)}</span>
 						<button class="btn small quiet" onclick={() => bar.setVoided(o, !o.voided)}>
 							{o.voided ? 'Restore' : 'Void'}

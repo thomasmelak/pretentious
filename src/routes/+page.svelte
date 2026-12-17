@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
-	import { fade, fly, slide } from 'svelte/transition';
+	import { fade, fly, scale, slide } from 'svelte/transition';
+	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
+	import { guest, orderLink } from '#lib/guest.svelte.ts';
+	import { GUEST_LIMITS, NAME_MAX } from '#lib/shared/guest.ts';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
 	import Peacock from '#lib/components/Peacock.svelte';
 	import ProfileIcon from '#lib/components/ProfileIcon.svelte';
@@ -10,7 +13,7 @@
 	import { FAMILIES, NO_FAMILY, PROFILES } from '#lib/shared/catalog.ts';
 	import { listNames, menuChanges } from '#lib/shared/logic.ts';
 	import { measures } from '#lib/shared/measure.ts';
-	import type { Profile, PublicMenu } from '#lib/shared/types.ts';
+	import type { GuestOrderView, Payment, Profile, PublicMenu } from '#lib/shared/types.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	type Item = PublicMenu['items'][number];
@@ -43,6 +46,32 @@
 	let spotlight = $state<string | null>(null);
 	let choosing = $state(false);
 
+	// Ordering from the guest's own phone: only with a table code, checked by the server.
+	const ROUND_KEY = 'pp-round';
+	let round = $state<Record<string, number>>({});
+	let roundDialog = $state<HTMLDialogElement>();
+	let guestName = $state('');
+	let payment = $state<Payment>('digital');
+	let sending = $state(false);
+	let sendError = $state('');
+	let myOrders = $state<GuestOrderView[]>([]);
+	// The invisible bot check, when the bar has switched it on.
+	let checkBox = $state<HTMLDivElement>();
+	let checkAnswer = $state('');
+	let checkWidget: string | undefined;
+
+	const ordering = $derived(menu?.ordering);
+	const canOrder = $derived(Boolean(ordering?.ok));
+	const table = $derived(ordering?.ok ? ordering.table : '');
+	const roundLines = $derived(
+		(menu?.items ?? []).filter((i) => round[i.id] > 0).map((item) => ({ item, qty: round[item.id] }))
+	);
+	const roundCount = $derived(roundLines.reduce((n, l) => n + l.qty, 0));
+	const roundTotal = $derived(
+		roundLines.reduce((sum, l) => sum + Math.round(l.item.price * 100) * l.qty, 0) / 100
+	);
+	const onTheWay = $derived(myOrders.filter((o) => !o.declined && o.status !== 'served'));
+
 	const items = $derived(menu?.items ?? []);
 	const currency = $derived(menu?.currency ?? 'USD');
 	const openBar = $derived(Boolean(menu?.event?.openBar));
@@ -63,7 +92,7 @@
 	async function load() {
 		let next: PublicMenu;
 		try {
-			next = await api.menu();
+			next = await api.menu(guest.code ?? undefined);
 			failed = false;
 		} catch {
 			failed = true;
@@ -71,10 +100,132 @@
 		}
 		const previous = menu;
 		menu = next;
+		if (!previous) restoreRound(next);
 		if (previous && previous.event?.name === next.event?.name) {
 			announce(menuChanges(previous, next));
 		}
+		// A drink that has run out cannot stay in anyone's order.
+		for (const id of Object.keys(round)) {
+			if (!next.items.some((i) => i.id === id)) delete round[id];
+		}
+		loadMine();
 	}
+
+	/** The orders this phone placed tonight, and where they are. */
+	async function loadMine() {
+		const views = await Promise.all(
+			guest.orders.map((o) => api.guestView(o.id, o.key).then((r) => r.order, () => null))
+		);
+		myOrders = views.filter((v): v is GuestOrderView => v !== null);
+	}
+
+	// A guest's order is only kept on their own phone, for the event they started it at.
+	function restoreRound(first: PublicMenu) {
+		try {
+			const saved = JSON.parse(localStorage.getItem(ROUND_KEY) ?? 'null');
+			if (saved?.event === first.event?.name && saved.round) round = saved.round;
+		} catch {
+			// Nothing saved, or storage is unavailable.
+		}
+	}
+	$effect(() => {
+		if (!menu) return;
+		const saved = JSON.stringify({ event: menu.event?.name, round: $state.snapshot(round) });
+		try {
+			localStorage.setItem(ROUND_KEY, saved);
+		} catch {
+			// Private windows may refuse. The order still works until the page closes.
+		}
+	});
+
+	// Lift the toasts clear of the order tray.
+	$effect(() => {
+		document.body.style.setProperty('--tray', roundCount && canOrder ? '76px' : '0px');
+		return () => document.body.style.removeProperty('--tray');
+	});
+
+	function bump(id: string, by: number) {
+		if (by > 0 && roundCount >= GUEST_LIMITS.drinksPerOrder) {
+			toasts.push(`Up to ${GUEST_LIMITS.drinksPerOrder} drinks an order, please. Order bigger rounds at the bar.`);
+			return;
+		}
+		const next = Math.max(0, (round[id] ?? 0) + by);
+		if (next === 0) delete round[id];
+		else round[id] = next;
+		if (roundCount === 0) roundDialog?.close();
+	}
+
+	type Turnstile = {
+		render: (el: HTMLElement, options: Record<string, unknown>) => string;
+		reset: (id?: string) => void;
+	};
+
+	/** Load the bot check once the guest opens their order, if the bar uses one. */
+	function startCheck() {
+		const siteKey = menu?.keys?.check;
+		if (!siteKey || !checkBox || checkWidget) return;
+		const render = () => {
+			const ts = (window as unknown as { turnstile?: Turnstile }).turnstile;
+			if (!ts || !checkBox) return;
+			checkWidget = ts.render(checkBox, {
+				sitekey: siteKey,
+				appearance: 'interaction-only',
+				callback: (answer: string) => (checkAnswer = answer),
+				'expired-callback': () => (checkAnswer = '')
+			});
+		};
+		if ((window as unknown as { turnstile?: Turnstile }).turnstile) return render();
+		const script = document.createElement('script');
+		script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+		script.async = true;
+		script.onload = render;
+		document.head.append(script);
+	}
+
+	function review() {
+		sendError = '';
+		roundDialog?.showModal();
+		startCheck();
+	}
+
+	async function send(e: SubmitEvent) {
+		e.preventDefault();
+		if (!guest.code || sending || roundCount === 0) return;
+		const honeypot = (e.currentTarget as HTMLFormElement).elements.namedItem('website') as HTMLInputElement | null;
+		sending = true;
+		sendError = '';
+		try {
+			const { order, key } = await api.guestOrder({
+				code: guest.code,
+				payment: openBar ? 'open' : payment,
+				lines: roundLines.map((l) => ({ recipeId: l.item.id, qty: l.qty })),
+				name: guestName,
+				device: guest.device,
+				...(checkAnswer ? { check: checkAnswer } : {}),
+				...(honeypot?.value ? { website: honeypot.value } : {})
+			});
+			guest.remember(order, key);
+			round = {};
+			roundDialog?.close();
+			goto(orderLink(order.id, key));
+		} catch (err) {
+			sendError = err instanceof Error ? err.message : 'That did not go through. Try again.';
+			const ts = (window as unknown as { turnstile?: Turnstile }).turnstile;
+			if (checkWidget) ts?.reset(checkWidget);
+			checkAnswer = '';
+		} finally {
+			sending = false;
+		}
+	}
+
+	const stage = (o: GuestOrderView) =>
+		o.status === 'pending'
+			? 'waiting for the bar to accept'
+			: o.status === 'waiting'
+				? 'being made'
+				: o.status === 'ready'
+					? 'ready'
+					: 'served';
 
 	function announce({ gone, back }: { gone: string[]; back: string[] }) {
 		if (gone.length) {
@@ -151,7 +302,7 @@
 	<title>{menu?.event ? `${menu.event.name} · ` : ''}The Pretentious Peacock</title>
 </svelte:head>
 
-<main class="wrap menu">
+<main class="wrap menu" class:has-round={roundCount > 0 && canOrder}>
 	<div class="hero">
 		<div class="bird"><Peacock bind:this={peacock} onruffle={opine} /></div>
 		<p class="opinion note" aria-live="polite">
@@ -170,7 +321,28 @@
 			{#if openBar}
 				<p class="open-bar">Open bar. Tonight the drinks are on the house.</p>
 			{/if}
+			{#if ordering?.ok}
+				<p class="ordering">
+					{table ? `Ordering for ${table}.` : 'Order here, collect at the bar.'} Tap + to add a drink.
+				</p>
+			{:else if ordering}
+				<p class="ordering off">{ordering.reason}</p>
+			{/if}
 		</header>
+
+		{#if onTheWay.length}
+			<ul class="mine" aria-label="Your orders">
+				{#each onTheWay as o (o.id)}
+					{@const key = guest.keyOf(o.id)}
+					<li>
+						<a href={key ? orderLink(o.id, key) : '#/'} class:ready={o.status === 'ready'}>
+							<span class="eyebrow">Your order {o.number}</span>
+							<b>{stage(o)}</b>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 
 		{#if items.length}
 			<div class="tools">
@@ -256,6 +428,20 @@
 									</div>
 									<div class="side">
 										{#if !openBar}<span class="price">{money(item.price, currency)}</span>{/if}
+										{#if canOrder}
+											{@const qty = round[item.id] ?? 0}
+											<button
+												type="button"
+												class="add"
+												class:has={qty > 0}
+												aria-label={`Add a ${item.name} to your order${qty ? `, ${qty} so far` : ''}`}
+												onclick={() => bump(item.id, 1)}
+											>
+												{#key qty}
+													<span in:scale={{ start: 0.4, duration: calm(250) }}>{qty || '+'}</span>
+												{/key}
+											</button>
+										{/if}
 									</div>
 								</div>
 								{#if open === item.id}
@@ -308,6 +494,87 @@
 		<a href="#/bar" class="eyebrow">Behind the bar</a>
 	</footer>
 </main>
+
+{#if roundCount > 0 && canOrder}
+	<div class="tray" transition:fly={{ y: 90, duration: calm(350) }}>
+		<div class="wrap tray-in">
+			<p>
+				<span class="eyebrow">Your order</span>
+				<b>
+					{roundCount}
+					{roundCount === 1 ? 'drink' : 'drinks'}{openBar ? '' : ` · ${money(roundTotal, currency)}`}
+				</b>
+			</p>
+			<button type="button" class="btn primary" onclick={review}>Review and send</button>
+		</div>
+	</div>
+{/if}
+
+<dialog bind:this={roundDialog} aria-labelledby="round-title">
+	<form onsubmit={send}>
+		<p class="eyebrow">{table ? `For ${table}` : 'Collect at the bar'}</p>
+		<h2 id="round-title">Your order</h2>
+		<ul>
+			{#each roundLines as line (line.item.id)}
+				<li>
+					<span class="name">{line.item.name}</span>
+					<span class="qty">
+						<button
+							type="button"
+							class="btn small quiet"
+							aria-label={`One fewer ${line.item.name}`}
+							onclick={() => bump(line.item.id, -1)}>−</button
+						>
+						<b>{line.qty}</b>
+						<button
+							type="button"
+							class="btn small quiet"
+							aria-label={`One more ${line.item.name}`}
+							onclick={() => bump(line.item.id, 1)}>+</button
+						>
+					</span>
+					{#if !openBar}<span class="price">{money(line.item.price * line.qty, currency)}</span>{/if}
+				</li>
+			{/each}
+		</ul>
+		{#if !openBar}
+			<p class="spread total">
+				<span class="eyebrow">Total</span>
+				<b class="price">{money(roundTotal, currency)}</b>
+			</p>
+		{/if}
+		{#if !openBar && table}
+			<fieldset class="pay">
+				<legend>You pay when your drinks arrive</legend>
+				<label><input type="radio" bind:group={payment} value="digital" /> Card or phone</label>
+				<label><input type="radio" bind:group={payment} value="cash" /> Cash</label>
+			</fieldset>
+		{/if}
+		<label class="name-field">
+			<span>{table ? 'A name' : 'A name for the bartender to call'} <i>(optional)</i></span>
+			<input bind:value={guestName} maxlength={NAME_MAX} autocomplete="nickname" placeholder={table ? 'So we find you' : 'Or just listen for your number'} />
+		</label>
+		<!-- People never see this field. Bots fill it in. -->
+		<label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off" /></label>
+		<div bind:this={checkBox}></div>
+		{#if sendError}<p class="error" role="alert">{sendError}</p>{/if}
+		<p class="muted small">
+			{#if table}
+				{openBar ? 'On the house. ' : ''}Your drinks come to {table}. We will tell you on this phone
+				when they are ready.
+			{:else}
+				You get an order number. Come to the bar within {ordering?.ok ? ordering.holdMinutes : 30} minutes, show it
+				{openBar ? '' : 'and pay '}and we make your drinks then.
+			{/if}
+		</p>
+		<div class="row">
+			<button class="btn primary" disabled={sending || roundCount === 0}>
+				{sending ? 'Sending' : 'Send to the bar'}
+			</button>
+			<button type="button" class="btn quiet" onclick={() => roundDialog?.close()}>Keep browsing</button>
+		</div>
+	</form>
+</dialog>
 
 <style>
 	.open-bar {
@@ -553,6 +820,249 @@
 		opacity: 0.7;
 	}
 
+	.menu.has-round {
+		padding-bottom: 130px;
+	}
+	.add {
+		position: relative;
+		z-index: 1;
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		border: 1px solid var(--gilt);
+		background: transparent;
+		color: var(--gilt);
+		font: inherit;
+		font-size: 20px;
+		font-weight: 600;
+		line-height: 1;
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+		transition:
+			background 200ms,
+			transform 150ms;
+	}
+	.add span {
+		display: block;
+		padding-top: 3px;
+	}
+	.add:hover {
+		background: rgb(226 185 136 / 0.15);
+	}
+	.add:active {
+		transform: scale(0.9);
+	}
+	.add.has {
+		background: var(--gilt);
+		color: var(--ink);
+	}
+	.tray {
+		position: fixed;
+		inset: auto 0 0 0;
+		z-index: 20;
+		background: var(--olive-deep);
+		border-top: 1px solid var(--gilt);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+	}
+	.tray-in {
+		max-width: 720px;
+		min-height: 76px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+	.tray p {
+		display: grid;
+	}
+	.tray b {
+		font-weight: 400;
+		font-size: 19px;
+		color: var(--gilt);
+	}
+
+	dialog {
+		width: min(calc(100% - 32px), 460px);
+		background: var(--vellum);
+		color: var(--ink);
+		border: 0;
+		padding: 28px 24px 24px;
+	}
+	dialog::backdrop {
+		background: rgb(20 24 12 / 0.75);
+	}
+	dialog[open] {
+		animation: rise 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(20px);
+		}
+	}
+	dialog .eyebrow,
+	dialog .muted {
+		color: #5a5f48;
+	}
+	dialog h2 {
+		color: var(--ink);
+		font-size: 34px;
+		margin-bottom: 10px;
+	}
+	dialog ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	dialog li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 4px 12px;
+		padding: 12px 0;
+		border-bottom: 1px solid #cdbf9f;
+	}
+	dialog li .name {
+		grid-column: 1 / -1;
+		font-family: var(--f-display);
+		font-size: 24px;
+		line-height: 1.2;
+	}
+	dialog .qty {
+		display: inline-flex;
+		align-items: center;
+		gap: 14px;
+	}
+	dialog .qty .btn {
+		min-width: 40px;
+		font-size: 18px;
+		color: var(--ink);
+		border-color: #cdbf9f;
+	}
+	dialog .price {
+		color: var(--gilt-deep);
+	}
+	dialog .total {
+		padding: 14px 0 6px;
+	}
+	dialog .total b {
+		font-family: var(--f-display);
+		font-weight: 400;
+		font-size: 32px;
+	}
+	dialog .small {
+		font-size: 15px;
+		margin-bottom: 18px;
+	}
+	dialog .btn.primary {
+		background: var(--olive);
+		border-color: var(--olive);
+		color: var(--gilt);
+	}
+	dialog .btn.quiet {
+		color: #5a5f48;
+		border-color: #cdbf9f;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		dialog[open] {
+			animation: none;
+		}
+	}
+	.ordering {
+		margin-top: 14px;
+		color: var(--gilt);
+		font-size: 15px;
+		letter-spacing: 0.04em;
+	}
+	.ordering.off {
+		color: var(--muted);
+	}
+	.mine {
+		list-style: none;
+		margin: 0 0 18px;
+		padding: 0;
+		display: grid;
+		gap: 8px;
+	}
+	.mine a {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 12px;
+		padding: 12px 16px 10px;
+		border: 1px solid var(--line);
+		text-decoration: none;
+		color: var(--vellum);
+	}
+	.mine a b {
+		font-weight: 400;
+		color: var(--gilt);
+	}
+	.mine a.ready {
+		border-color: var(--gilt);
+		background: rgb(226 185 136 / 0.12);
+	}
+	dialog fieldset.pay {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 20px;
+		margin: 8px 0 14px;
+	}
+	dialog fieldset.pay legend {
+		color: #5a5f48;
+		width: 100%;
+	}
+	dialog .pay label {
+		display: inline-flex;
+		flex-direction: row;
+		align-items: center;
+		text-transform: none;
+		letter-spacing: normal;
+		font-size: 17px;
+		font-weight: 400;
+		color: var(--ink);
+		gap: 8px;
+		min-height: 40px;
+	}
+	dialog .pay input {
+		width: 20px;
+		height: 20px;
+		min-height: 20px;
+		margin: 0;
+		padding: 0;
+		accent-color: var(--olive);
+	}
+	dialog .name-field {
+		display: grid;
+		text-transform: none;
+		letter-spacing: normal;
+		font-weight: 400;
+		gap: 4px;
+		margin-bottom: 14px;
+		font-size: 15px;
+		color: #5a5f48;
+	}
+	dialog .name-field input {
+		font: inherit;
+		font-size: 17px;
+		color: var(--ink);
+		background: #fffaf0;
+		border: 1px solid #cdbf9f;
+		padding: 10px 12px 8px;
+	}
+	dialog .hp {
+		position: absolute;
+		left: -9999px;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
+	dialog .error {
+		color: var(--pimento);
+		font-weight: 600;
+		margin-bottom: 10px;
+	}
 
 	@media (max-width: 480px) {
 		h3 {

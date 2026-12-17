@@ -5,6 +5,8 @@
 	import { bar } from '#lib/bar.svelte.ts';
 	import DrinkIllustration from '#lib/components/DrinkIllustration.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
+	import GuestRequests from '#lib/components/GuestRequests.svelte';
+	import { whoFor } from '#lib/shared/guest.ts';
 	import { calm } from '#lib/motion.ts';
 	import {
 		countName,
@@ -172,6 +174,7 @@
 </div>
 
 {#if event}
+	<GuestRequests />
 	{#if warnings.length}
 		<section class="low" aria-label="Running low" aria-live="polite">
 			{#each warnings as s (s.id)}
@@ -214,6 +217,7 @@
 					<h2>Order {number(order)}</h2>
 					<span class="eyebrow">{waited(order)}</span>
 				</div>
+				{#if order.guest}<p class="eyebrow guest">{whoFor(order)}</p>{/if}
 				<ol class="rounds">
 					{#each list as r (r.recipeId)}
 						{@const rec = recipes.get(r.recipeId)}
@@ -229,7 +233,7 @@
 					{/each}
 				</ol>
 				<p class="muted small">
-					{list.reduce((n, r) => n + r.qty, 0)} drinks in this order, {order.payment === 'open' ? 'open bar' : `paid ${order.payment}`}.
+					{list.reduce((n, r) => n + r.qty, 0)} drinks in this order, {order.payment === 'open' ? 'open bar' : order.guest ? `pays by ${order.payment === 'cash' ? 'cash' : 'card'} on delivery` : `paid ${order.payment}`}.
 				</p>
 			</section>
 

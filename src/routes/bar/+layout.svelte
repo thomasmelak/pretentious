@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { paysFirst } from '#lib/shared/guest.ts';
 	import { page } from '$app/state';
 	import head from '#lib/assets/head.svg';
 	import { slide } from 'svelte/transition';
@@ -60,6 +61,27 @@
 			}
 		}
 		seen = new Set(ids);
+	});
+
+	// Guests' orders waiting to be accepted. The Bartender and Orders screens list them; elsewhere, say so.
+	const pending = $derived(queue(bar.orders, bar.core.activeEventId, 'pending'));
+	let seenPending: Set<string> | null = null;
+	$effect(() => {
+		const ids = pending.map((o) => o.id);
+		if (bar.status !== 'ready') return;
+		if (seenPending && !here.startsWith('/bar/bartender') && !here.startsWith('/bar/orders')) {
+			const numbers = orderNumbers(bar.orders);
+			for (const o of pending) {
+				if (!seenPending.has(o.id)) {
+					toasts.push(
+						`New from a guest, order ${numbers.get(o.id)}: ${roundsText(o)}. ${paysFirst(o) ? 'Held until they pay at the bar.' : 'Accept it on Orders.'}`,
+						'ok',
+						8000
+					);
+				}
+			}
+		}
+		seenPending = new Set(ids);
 	});
 
 	let pin = $state('');
