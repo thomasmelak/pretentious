@@ -17,7 +17,7 @@ import type {
 export function emptyCore(): CoreState {
 	return {
 		rev: 0,
-		currency: 'USD',
+		currency: 'ETB',
 		stock: [],
 		customIngredients: [],
 		customRecipes: [],
