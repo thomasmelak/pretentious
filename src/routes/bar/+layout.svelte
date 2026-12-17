@@ -194,7 +194,7 @@
 			{#if signInError || bar.error}
 				<p id="gate-error" class="error" role="alert">
 					{signInError === 'Wrong passphrase.'
-						? `Wrong passphrase. The ${theme.id === 'rosebar' ? 'rose' : 'peacock'} is unimpressed.`
+						? `Wrong passphrase. The ${theme.current.brand === 'rosebar' ? 'rose' : 'peacock'} is unimpressed.`
 						: signInError || bar.error}
 				</p>
 			{/if}

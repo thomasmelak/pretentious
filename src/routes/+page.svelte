@@ -42,7 +42,7 @@
 			resting: 'No event is being poured right now. The rose is resting.'
 		}
 	};
-	const voice = $derived(VOICE[theme.id]);
+	const voice = $derived(VOICE[theme.current.brand]);
 
 	const OPINIONS = [
 		'Yes, I know. Stunning.',
@@ -283,7 +283,7 @@
 
 	function opine() {
 		let n = lastOpinion;
-		const lines = theme.id === 'rosebar' ? ROSE_OPINIONS : OPINIONS;
+		const lines = theme.current.brand === 'rosebar' ? ROSE_OPINIONS : OPINIONS;
 		while (n === lastOpinion) n = Math.floor(Math.random() * lines.length);
 		lastOpinion = n;
 		say(lines[n]);
@@ -332,7 +332,7 @@
 
 <main class="wrap menu" class:has-round={roundCount > 0 && canOrder}>
 	<div class="hero">
-		{#if theme.id === 'rosebar'}
+		{#if theme.current.brand === 'rosebar'}
 			<div class="bird rose"><Rose bind:this={peacock} onruffle={opine} /></div>
 		{:else}
 			<div class="bird"><Peacock bind:this={peacock} onruffle={opine} /></div>
@@ -456,7 +456,7 @@
 										{#if profile}
 											<p class="profile"><ProfileIcon profile={profile.id} size={18} /> {profile.label}</p>
 										{/if}
-										<p class="note">{theme.id === 'rosebar' ? item.note.replace(/the peacock/gi, 'the rose') : item.note}</p>
+										<p class="note">{theme.current.brand === 'rosebar' ? item.note.replace(/the peacock/gi, 'the rose') : item.note}</p>
 									</div>
 									<div class="side">
 										{#if !openBar}<span class="price">{money(item.price, currency)}</span>{/if}
@@ -1004,44 +1004,44 @@
 		}
 	}
 
-	/* Rosebar keeps the order sheet dark, like the rest of its screens. */
-	:global(:root[data-theme='rosebar']) dialog {
+	/* Rosebar's order sheet uses its own surfaces, in both its light and dark looks. */
+	:global(:root[data-theme^='rosebar']) dialog {
 		background: var(--olive-raised);
 		color: var(--vellum);
 		border: 1px solid var(--line);
 	}
-	:global(:root[data-theme='rosebar']) dialog::backdrop {
-		background: rgb(0 0 0 / 0.8);
+	:global(:root[data-theme^='rosebar']) dialog::backdrop {
+		background: rgb(0 0 0 / 0.7);
 	}
-	:global(:root[data-theme='rosebar']) dialog h2,
-	:global(:root[data-theme='rosebar']) dialog .pay label,
-	:global(:root[data-theme='rosebar']) dialog .qty .btn {
+	:global(:root[data-theme^='rosebar']) dialog h2,
+	:global(:root[data-theme^='rosebar']) dialog .pay label,
+	:global(:root[data-theme^='rosebar']) dialog .qty .btn {
 		color: var(--heading);
 	}
-	:global(:root[data-theme='rosebar']) dialog .eyebrow,
-	:global(:root[data-theme='rosebar']) dialog .muted,
-	:global(:root[data-theme='rosebar']) dialog fieldset.pay legend,
-	:global(:root[data-theme='rosebar']) dialog .name-field,
-	:global(:root[data-theme='rosebar']) dialog .btn.quiet {
+	:global(:root[data-theme^='rosebar']) dialog .eyebrow,
+	:global(:root[data-theme^='rosebar']) dialog .muted,
+	:global(:root[data-theme^='rosebar']) dialog fieldset.pay legend,
+	:global(:root[data-theme^='rosebar']) dialog .name-field,
+	:global(:root[data-theme^='rosebar']) dialog .btn.quiet {
 		color: var(--muted);
 	}
-	:global(:root[data-theme='rosebar']) dialog li,
-	:global(:root[data-theme='rosebar']) dialog .qty .btn,
-	:global(:root[data-theme='rosebar']) dialog .btn.quiet {
+	:global(:root[data-theme^='rosebar']) dialog li,
+	:global(:root[data-theme^='rosebar']) dialog .qty .btn,
+	:global(:root[data-theme^='rosebar']) dialog .btn.quiet {
 		border-color: var(--line);
 	}
-	:global(:root[data-theme='rosebar']) dialog .price {
+	:global(:root[data-theme^='rosebar']) dialog .price {
 		color: var(--gilt);
 	}
-	:global(:root[data-theme='rosebar']) dialog .btn.primary {
+	:global(:root[data-theme^='rosebar']) dialog .btn.primary {
 		background: var(--gilt-fill);
 		border-color: var(--gilt-fill);
 		color: var(--on-gilt);
 	}
-	:global(:root[data-theme='rosebar']) dialog .pay input {
+	:global(:root[data-theme^='rosebar']) dialog .pay input {
 		accent-color: var(--gilt-fill);
 	}
-	:global(:root[data-theme='rosebar']) dialog .name-field input {
+	:global(:root[data-theme^='rosebar']) dialog .name-field input {
 		color: var(--vellum);
 		background: var(--olive-deep);
 		border-color: var(--line);
