@@ -26,6 +26,7 @@
 	import { countable, formatMl, formatOz, measures, scaled } from '#lib/shared/measure.ts';
 	import type { Order, Recipe } from '#lib/shared/types.ts';
 	import { pour } from '#lib/stores/pour.ts';
+	import { theme } from '#lib/theme.svelte.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	const event = $derived(bar.active);
@@ -353,7 +354,7 @@
 		</div>
 	{:else}
 		<div class="idle empty">
-			<DrinkIllustration glass="Coupe" color="#E2B988" garnish="" size={140} />
+			<DrinkIllustration glass="Coupe" color={theme.id === 'rosebar' ? '#E30A0A' : '#E2B988'} garnish="" size={140} />
 			<p>All caught up. Polish a glass.</p>
 			{#if lastReady}
 				<button class="btn small quiet" disabled={busy} onclick={undo}>
@@ -417,7 +418,7 @@
 		padding: 12px 16px;
 		border: 1px solid var(--gilt);
 		border-left-width: 4px;
-		background: rgb(226 185 136 / 0.08);
+		background: color-mix(in srgb, var(--gilt) 8%, transparent);
 	}
 	.warn .eyebrow {
 		color: var(--gilt);
@@ -555,8 +556,8 @@
 		width: 84px;
 		height: 84px;
 		border-radius: 50%;
-		background: var(--gilt);
-		color: var(--ink);
+		background: var(--gilt-fill);
+		color: var(--on-gilt);
 		font-family: var(--f-display);
 		font-size: 40px;
 		line-height: 1;
@@ -594,7 +595,7 @@
 		gap: 10px;
 		padding: 28px 20px;
 		border: 1px solid var(--gilt);
-		background: rgb(226 185 136 / 0.08);
+		background: color-mix(in srgb, var(--gilt) 8%, transparent);
 		width: 100%;
 	}
 	.confirm h2 {

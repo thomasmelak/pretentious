@@ -168,7 +168,7 @@
 	.price-edit:hover,
 	.price-edit:focus-visible {
 		border-color: var(--gilt-deep);
-		background: rgb(226 185 136 / 0.08);
+		background: color-mix(in srgb, var(--gilt) 8%, transparent);
 	}
 	.pencil {
 		opacity: 0.35;

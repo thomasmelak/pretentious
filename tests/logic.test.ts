@@ -431,3 +431,14 @@ test('drink cost and menu budget come from ingredient prices', () => {
 	assertEquals(drinkCost(core, negroni).cost, 1.8);
 	expect(() => applyOp(core, { type: 'cost.set', id: 'gin', price: 21, size: 0, unit: 'ml' })).toThrow();
 });
+
+test('the look is one switch for the whole bar, and guests see it', () => {
+	let core = emptyCore();
+	expect(publicMenu(core).theme).toBeUndefined();
+	core = applyOp(core, { type: 'theme.set', theme: 'rosebar' });
+	expect(core.theme).toBe('rosebar');
+	expect(publicMenu(core).theme).toBe('rosebar');
+	core = applyOp(core, { type: 'theme.set', theme: 'peacock' });
+	expect(core.theme).toBeUndefined();
+	expect(() => applyOp(core, { type: 'theme.set', theme: 'nope' } as unknown as Op)).toThrow('Unknown theme.');
+});

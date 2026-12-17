@@ -8,6 +8,7 @@
 	import { calm } from '#lib/motion.ts';
 	import { menuRows, totals } from '#lib/shared/logic.ts';
 	import type { BarEvent } from '#lib/shared/types.ts';
+	import { THEMES } from '#lib/theme.svelte.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	let name = $state('');
@@ -33,6 +34,13 @@
 			};
 		})
 	);
+
+	const rosebar = $derived(bar.core.theme === 'rosebar');
+
+	async function setLook(on: boolean) {
+		const ok = await bar.dispatch({ type: 'theme.set', theme: on ? 'rosebar' : 'peacock' });
+		if (ok) toasts.push(on ? `${THEMES.rosebar.label} look is on, for guests too.` : 'Back to The Pretentious Peacock.', 'ok');
+	}
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
@@ -148,6 +156,26 @@
 		<p class="muted">Prices look like {money(12.5, bar.core.currency)}.</p>
 		<div><button class="btn">Save</button></div>
 	</form>
+	<div class="card look">
+		<h2>Look</h2>
+		<p class="muted">
+			Dress the guest menu and these screens in a client's brand for a demo. Guests' phones
+			follow within about 15 seconds. Switch it off to go back to the Peacock.
+		</p>
+		<label class="switch">
+			<input
+				type="checkbox"
+				role="switch"
+				checked={rosebar}
+				onchange={(e) => setLook(e.currentTarget.checked)}
+			/>
+			<span class="track" aria-hidden="true"><span class="knob"></span></span>
+			<span class="which">
+				<img src={THEMES.rosebar.mark} alt="" width="28" height="28" />
+				{THEMES.rosebar.label}
+			</span>
+		</label>
+	</div>
 </section>
 
 <style>
@@ -206,5 +234,67 @@
 	}
 	.settings a {
 		overflow-wrap: anywhere;
+	}
+	.switch {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		margin-top: 6px;
+		cursor: pointer;
+		text-transform: none;
+		letter-spacing: normal;
+		font-size: 17px;
+		font-weight: 600;
+		color: var(--vellum);
+	}
+	.switch input {
+		position: absolute;
+		opacity: 0;
+		width: 1px;
+		height: 1px;
+		min-height: 0;
+	}
+	.track {
+		flex: none;
+		position: relative;
+		width: 52px;
+		height: 30px;
+		border-radius: 15px;
+		border: 1px solid var(--line);
+		background: var(--olive-deep);
+		transition: background 200ms, border-color 200ms;
+	}
+	.knob {
+		position: absolute;
+		top: 3px;
+		left: 3px;
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		background: var(--muted);
+		transition: transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1), background 200ms;
+	}
+	.switch input:checked + .track {
+		background: var(--gilt-fill);
+		border-color: var(--gilt-fill);
+	}
+	.switch input:checked + .track .knob {
+		transform: translateX(22px);
+		background: var(--on-gilt);
+	}
+	.switch input:focus-visible + .track {
+		outline: 2px solid var(--peacock);
+		outline-offset: 2px;
+	}
+	.which {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.track,
+		.knob {
+			transition: none;
+		}
 	}
 </style>

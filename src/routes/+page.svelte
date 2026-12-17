@@ -7,6 +7,7 @@
 	import { GUEST_LIMITS, NAME_MAX } from '#lib/shared/guest.ts';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
 	import Peacock from '#lib/components/Peacock.svelte';
+	import Rose from '#lib/components/Rose.svelte';
 	import ProfileIcon from '#lib/components/ProfileIcon.svelte';
 	import { eventDate, money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
@@ -14,9 +15,34 @@
 	import { listNames, menuChanges } from '#lib/shared/logic.ts';
 	import { measures } from '#lib/shared/measure.ts';
 	import type { GuestOrderView, Payment, Profile, PublicMenu } from '#lib/shared/types.ts';
+	import { theme } from '#lib/theme.svelte.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	type Item = PublicMenu['items'][number];
+
+	/** What the bar says, in each look. */
+	const ROSE_OPINIONS = [
+		'Every rose has its thorns. Ours are in the bitters.',
+		'Pressed, muddled, stirred. Never rushed.',
+		'A rose by any other name would still be on this menu.',
+		'This is what Addis tastes like after dark.',
+		'Take your time. The petals will wait.'
+	];
+	const VOICE = {
+		peacock: {
+			choose: 'Let the peacock choose',
+			decided: (name: string) => `The peacock has decided: the ${name}. Arguing is permitted, but futile.`,
+			nothing: 'Nothing with that spirit in that mood tonight. The peacock suggests broadening your mind.',
+			resting: 'No event is being poured right now. The peacock is resting.'
+		},
+		rosebar: {
+			choose: 'Let the rose choose',
+			decided: (name: string) => `The rose has chosen: the ${name}. It rarely changes its mind.`,
+			nothing: 'Nothing with that spirit in that mood tonight. Try another petal.',
+			resting: 'No event is being poured right now. The rose is resting.'
+		}
+	};
+	const voice = $derived(VOICE[theme.id]);
 
 	const OPINIONS = [
 		'Yes, I know. Stunning.',
@@ -31,7 +57,7 @@
 	let menu = $state<PublicMenu | null>(null);
 	let failed = $state(false);
 
-	let peacock = $state<ReturnType<typeof Peacock>>();
+	let peacock = $state<{ ruffle: () => void }>();
 	let opinion = $state('');
 	let opinionTimer: ReturnType<typeof setTimeout> | undefined;
 	let lastOpinion = -1;
@@ -100,6 +126,7 @@
 		}
 		const previous = menu;
 		menu = next;
+		theme.use(next.theme);
 		if (!previous) restoreRound(next);
 		if (previous && previous.event?.name === next.event?.name) {
 			announce(menuChanges(previous, next));
@@ -256,9 +283,10 @@
 
 	function opine() {
 		let n = lastOpinion;
-		while (n === lastOpinion) n = Math.floor(Math.random() * OPINIONS.length);
+		const lines = theme.id === 'rosebar' ? ROSE_OPINIONS : OPINIONS;
+		while (n === lastOpinion) n = Math.floor(Math.random() * lines.length);
 		lastOpinion = n;
-		say(OPINIONS[n]);
+		say(lines[n]);
 	}
 
 	function say(text: string) {
@@ -289,7 +317,7 @@
 		spotlight = winner.id;
 		open = winner.id;
 		choosing = false;
-		say(`The peacock has decided: the ${winner.name}. Arguing is permitted, but futile.`);
+		say(voice.decided(winner.name));
 		document
 			.getElementById(`drink-${winner.id}`)
 			?.scrollIntoView({ block: 'center', behavior: calm(1) ? 'smooth' : 'auto' });
@@ -299,12 +327,16 @@
 </script>
 
 <svelte:head>
-	<title>{menu?.event ? `${menu.event.name} · ` : ''}The Pretentious Peacock</title>
+	<title>{menu?.event ? `${menu.event.name} · ` : ''}{theme.current.name}</title>
 </svelte:head>
 
 <main class="wrap menu" class:has-round={roundCount > 0 && canOrder}>
 	<div class="hero">
-		<div class="bird"><Peacock bind:this={peacock} onruffle={opine} /></div>
+		{#if theme.id === 'rosebar'}
+			<div class="bird rose"><Rose bind:this={peacock} onruffle={opine} /></div>
+		{:else}
+			<div class="bird"><Peacock bind:this={peacock} onruffle={opine} /></div>
+		{/if}
 		<p class="opinion note" aria-live="polite">
 			{#key opinion}
 				<span in:fade={{ duration: calm(400) }}>{opinion || ' '}</span>
@@ -384,7 +416,7 @@
 					</div>
 				</fieldset>
 				<button type="button" class="btn decide" onclick={choose} disabled={choosing || !shown.length}>
-					{choosing ? 'Deliberating' : 'Let the peacock choose'}
+					{choosing ? 'Deliberating' : voice.choose}
 				</button>
 			</div>
 
@@ -424,7 +456,7 @@
 										{#if profile}
 											<p class="profile"><ProfileIcon profile={profile.id} size={18} /> {profile.label}</p>
 										{/if}
-										<p class="note">{item.note}</p>
+										<p class="note">{theme.id === 'rosebar' ? item.note.replace(/the peacock/gi, 'the rose') : item.note}</p>
 									</div>
 									<div class="side">
 										{#if !openBar}<span class="price">{money(item.price, currency)}</span>{/if}
@@ -475,9 +507,7 @@
 					</ul>
 				</section>
 			{:else}
-				<p class="note center">
-					Nothing with that spirit in that mood tonight. The peacock suggests broadening your mind.
-				</p>
+				<p class="note center">{voice.nothing}</p>
 			{/each}
 		{:else}
 			<p class="note center">
@@ -485,7 +515,7 @@
 			</p>
 		{/if}
 	{:else if menu}
-		<p class="note center">No event is being poured right now. The peacock is resting.</p>
+		<p class="note center">{voice.resting}</p>
 	{:else if failed}
 		<p class="note center">The menu is taking a moment to arrive. It will appear here shortly.</p>
 	{/if}
@@ -599,6 +629,10 @@
 		width: min(100%, 340px);
 		margin: 0 auto;
 	}
+	.bird.rose {
+		width: min(100%, 300px);
+		margin-block: 12px 8px;
+	}
 	.opinion {
 		min-height: 2.8em;
 		margin: 0 auto;
@@ -666,9 +700,9 @@
 		transform: translateY(-2px);
 	}
 	.chip[aria-pressed='true'] {
-		background: var(--gilt);
-		border-color: var(--gilt);
-		color: var(--ink);
+		background: var(--gilt-fill);
+		border-color: var(--gilt-fill);
+		color: var(--on-gilt);
 	}
 	.chip[aria-pressed='true'] :global(.profile-icon) {
 		color: var(--ink);
@@ -717,10 +751,10 @@
 	}
 	.drinks li:hover,
 	.drinks li.open {
-		background: rgb(226 185 136 / 0.05);
+		background: color-mix(in srgb, var(--gilt) 5%, transparent);
 	}
 	.drinks li.lit {
-		background: rgb(226 185 136 / 0.14);
+		background: color-mix(in srgb, var(--gilt) 14%, transparent);
 		box-shadow: inset 3px 0 0 var(--gilt);
 	}
 	.top {
@@ -848,14 +882,14 @@
 		padding-top: 3px;
 	}
 	.add:hover {
-		background: rgb(226 185 136 / 0.15);
+		background: color-mix(in srgb, var(--gilt) 15%, transparent);
 	}
 	.add:active {
 		transform: scale(0.9);
 	}
 	.add.has {
-		background: var(--gilt);
-		color: var(--ink);
+		background: var(--gilt-fill);
+		color: var(--on-gilt);
 	}
 	.tray {
 		position: fixed;
@@ -1001,7 +1035,7 @@
 	}
 	.mine a.ready {
 		border-color: var(--gilt);
-		background: rgb(226 185 136 / 0.12);
+		background: color-mix(in srgb, var(--gilt) 12%, transparent);
 	}
 	dialog fieldset.pay {
 		display: flex;

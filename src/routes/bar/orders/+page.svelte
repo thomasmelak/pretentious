@@ -410,8 +410,8 @@
 		height: 26px;
 		padding: 2px 6px 0;
 		border-radius: 13px;
-		background: var(--gilt);
-		color: var(--ink);
+		background: var(--gilt-fill);
+		color: var(--on-gilt);
 		font-weight: 600;
 		text-align: center;
 	}

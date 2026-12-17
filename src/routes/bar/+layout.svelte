@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { paysFirst } from '#lib/shared/guest.ts';
 	import { page } from '$app/state';
-	import head from '#lib/assets/head.svg';
 	import { slide } from 'svelte/transition';
 	import { bar } from '#lib/bar.svelte.ts';
 	import { calm } from '#lib/motion.ts';
 	import { orderNumbers, queue, roundsText } from '#lib/shared/logic.ts';
+	import { theme } from '#lib/theme.svelte.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 	import { ticket } from '#lib/stores/ticket.ts';
 	import { wizard } from '#lib/stores/wizard.ts';
@@ -93,6 +93,11 @@
 		bar.start();
 	});
 
+	// The look is a bar-wide setting; follow it here too.
+	$effect(() => {
+		if (bar.status === 'ready') theme.use(bar.core.theme);
+	});
+
 	async function signIn(event: SubmitEvent) {
 		event.preventDefault();
 		signingIn = true;
@@ -110,14 +115,14 @@
 </script>
 
 <svelte:head>
-	<title>Behind the bar · The Pretentious Peacock</title>
+	<title>Behind the bar · {theme.current.name}</title>
 </svelte:head>
 
 {#if bar.status === 'ready'}
 	<header class="top">
 		<div class="wrap bar">
 			<a class="brand" href="#/" aria-label="Guest menu">
-				<img src={head} alt="" width="40" height="40" />
+				<img src={theme.current.mark} alt="" width="40" height="40" />
 				<span class="eyebrow">Behind the bar</span>
 			</a>
 			<nav aria-label="Bar">
@@ -171,7 +176,7 @@
 	</footer>
 {:else if bar.status === 'signed-out'}
 	<main class="wrap gate">
-		<img src={head} alt="" width="96" height="96" />
+		<img src={theme.current.mark} alt="" width="96" height="96" />
 		<h1>Behind the bar</h1>
 		<p class="note">Staff only. Guests, your menu is the other way.</p>
 		{#key refusals}
@@ -189,7 +194,7 @@
 			{#if signInError || bar.error}
 				<p id="gate-error" class="error" role="alert">
 					{signInError === 'Wrong passphrase.'
-						? 'Wrong passphrase. The peacock is unimpressed.'
+						? `Wrong passphrase. The ${theme.id === 'rosebar' ? 'rose' : 'peacock'} is unimpressed.`
 						: signInError || bar.error}
 				</p>
 			{/if}
@@ -256,8 +261,8 @@
 		padding: 2px 5px 0;
 		margin-left: 4px;
 		border-radius: 9px;
-		background: var(--gilt);
-		color: var(--ink);
+		background: var(--gilt-fill);
+		color: var(--on-gilt);
 		font-size: 11px;
 		letter-spacing: 0;
 		vertical-align: 1px;
@@ -270,7 +275,7 @@
 	}
 	.resume {
 		border-top: 1px solid var(--line);
-		background: rgb(226 185 136 / 0.1);
+		background: color-mix(in srgb, var(--gilt) 10%, transparent);
 	}
 	.resume .row {
 		padding-block: 8px 6px;
