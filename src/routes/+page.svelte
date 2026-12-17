@@ -99,7 +99,7 @@
 	const onTheWay = $derived(myOrders.filter((o) => !o.declined && o.status !== 'served'));
 
 	const items = $derived(menu?.items ?? []);
-	const currency = $derived(menu?.currency ?? 'USD');
+	const currency = $derived(menu?.currency ?? 'ETB');
 	const openBar = $derived(Boolean(menu?.event?.openBar));
 	const spirits = $derived(SPIRIT_GROUPS.filter((g) => items.some((i) => spiritKey(i) === g.id)));
 	const moods = $derived(PROFILES.filter((p) => items.some((i) => i.profile === p.id)));

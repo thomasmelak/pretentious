@@ -299,7 +299,7 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 		}
 		case 'currency.set': {
 			const code = text(op.currency, 3).toUpperCase();
-			if (!/^[A-Z]{3}$/.test(code)) throw new Error('Use a three-letter currency code, like USD.');
+			if (!/^[A-Z]{3}$/.test(code)) throw new Error('Use a three-letter currency code, like ETB.');
 			s.currency = code;
 			break;
 		}

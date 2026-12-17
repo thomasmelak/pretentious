@@ -151,7 +151,7 @@
 		<h2>Currency</h2>
 		<label>
 			Three-letter code
-			<input bind:value={currency} maxlength="3" required placeholder="USD" />
+			<input bind:value={currency} maxlength="3" required placeholder="ETB" />
 		</label>
 		<p class="muted">Prices look like {money(12.5, bar.core.currency)}.</p>
 		<div><button class="btn">Save</button></div>
