@@ -80,6 +80,13 @@ function paint(theme: Theme) {
 	if (theme.id === 'peacock') delete root.dataset.theme;
 	else root.dataset.theme = theme.id;
 	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.chrome);
+	// Tab icon, home-screen icon and app manifest. The house look's are the ones in the page;
+	// any other look keeps its own copies in a folder named after it.
+	for (const link of document.querySelectorAll<HTMLLinkElement>('link[data-icon]')) {
+		link.dataset.house ??= link.getAttribute('href') ?? '';
+		const own = link.dataset.house.replace(/[^/]*$/, `${theme.id}/${link.dataset.icon}`);
+		link.setAttribute('href', theme.id === 'peacock' ? link.dataset.house : own);
+	}
 	if (theme.fonts && !document.querySelector(`link[href="${theme.fonts}"]`)) {
 		const link = document.createElement('link');
 		link.rel = 'stylesheet';

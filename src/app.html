@@ -5,10 +5,10 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
 		<meta name="theme-color" content="#2C331C" />
-		<link rel="icon" href="%sveltekit.assets%/favicon.ico" sizes="48x48" />
-		<link rel="icon" type="image/png" sizes="32x32" href="%sveltekit.assets%/favicon-32.png" />
-		<link rel="apple-touch-icon" href="%sveltekit.assets%/app-icon-180.png" />
-		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<link rel="icon" href="%sveltekit.assets%/favicon.ico" sizes="48x48" data-icon="favicon-48.png" />
+		<link rel="icon" type="image/png" sizes="32x32" href="%sveltekit.assets%/favicon-32.png" data-icon="favicon-32.png" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/app-icon-180.png" data-icon="app-icon-180.png" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" data-icon="manifest.webmanifest" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
@@ -20,7 +20,14 @@
 			// Put on the bar's chosen look before the first paint, so a reload does not flash the other one.
 			try {
 				var look = localStorage.getItem('pp-theme');
-				if (look && look !== 'peacock') document.documentElement.dataset.theme = look;
+				if (look && look !== 'peacock') {
+					document.documentElement.dataset.theme = look;
+					// Its own tab icon too. Each look keeps its icons in a folder named after it.
+					document.querySelectorAll('link[data-icon]').forEach(function (link) {
+						link.dataset.house = link.getAttribute('href');
+						link.setAttribute('href', link.dataset.house.replace(/[^/]*$/, look + '/' + link.dataset.icon));
+					});
+				}
 			} catch (e) {}
 		</script>
 		%sveltekit.head%
