@@ -596,7 +596,7 @@
 	}
 	.pick[aria-pressed='true'] {
 		border-color: var(--gilt);
-		background: rgb(226 185 136 / 0.14);
+		background: color-mix(in srgb, var(--gilt) 14%, transparent);
 		box-shadow: inset 0 0 0 1px var(--gilt);
 	}
 	.pick :global(.profile-icon),
@@ -638,9 +638,9 @@
 		cursor: pointer;
 	}
 	.chip-btn[aria-pressed='true'] {
-		background: var(--gilt);
-		border-color: var(--gilt);
-		color: var(--ink);
+		background: var(--gilt-fill);
+		border-color: var(--gilt-fill);
+		color: var(--on-gilt);
 	}
 	.price-field {
 		max-width: 200px;
@@ -761,9 +761,9 @@
 		color: var(--available);
 	}
 	.ing[aria-pressed='true'] {
-		background: var(--gilt);
-		border-color: var(--gilt);
-		color: var(--ink);
+		background: var(--gilt-fill);
+		border-color: var(--gilt-fill);
+		color: var(--on-gilt);
 	}
 	.ing[aria-pressed='true'] .tick,
 	.ing[aria-pressed='true'] .stock {

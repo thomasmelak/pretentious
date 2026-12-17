@@ -2,6 +2,7 @@ import { CATEGORIES, FAMILIES, INGREDIENTS, PROFILES, RECIPES } from './catalog.
 import { allIngredients, allRecipes } from './logic.ts';
 import { usage } from './measure.ts';
 import type { Category, CoreState, Family, Ingredient, MenuItem, Op, Recipe } from './types.ts';
+import { THEME_IDS } from './types.ts';
 
 const text = (value: unknown, max: number): string =>
 	String(value ?? '')
@@ -300,6 +301,12 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 			const code = text(op.currency, 3).toUpperCase();
 			if (!/^[A-Z]{3}$/.test(code)) throw new Error('Use a three-letter currency code, like USD.');
 			s.currency = code;
+			break;
+		}
+		case 'theme.set': {
+			if (!THEME_IDS.includes(op.theme)) throw new Error('Unknown theme.');
+			if (op.theme === 'peacock') delete s.theme;
+			else s.theme = op.theme;
 			break;
 		}
 		default:

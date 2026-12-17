@@ -16,6 +16,13 @@
 			rel="stylesheet"
 		/>
 		<title>The Pretentious Peacock</title>
+		<script>
+			// Put on the bar's chosen look before the first paint, so a reload does not flash the other one.
+			try {
+				var look = localStorage.getItem('pp-theme');
+				if (look && look !== 'peacock') document.documentElement.dataset.theme = look;
+			} catch (e) {}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

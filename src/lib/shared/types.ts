@@ -89,6 +89,8 @@ export interface BarEvent {
 export interface CoreState {
 	rev: number;
 	currency: string;
+	/** The look of every screen, guests' included. Unset means the house look. */
+	theme?: ThemeId;
 	/** Ids of ingredients currently in stock. */
 	stock: string[];
 	customIngredients: Ingredient[];
@@ -209,7 +211,12 @@ export interface GuestOrderView {
 	readyAt?: string;
 	event: string;
 	currency: string;
+	theme?: ThemeId;
 }
+
+/** The looks a bar can wear. `peacock` is the house look; the others are demos. */
+export const THEME_IDS = ['peacock', 'rosebar'] as const;
+export type ThemeId = (typeof THEME_IDS)[number];
 
 /** Whether the code a guest scanned lets them order right now. */
 export type Ordering = { ok: true; table: string; holdMinutes: number } | { ok: false; reason: string };
@@ -218,6 +225,7 @@ export type Ordering = { ok: true; table: string; holdMinutes: number } | { ok: 
 export interface PublicMenu {
 	rev: number;
 	currency: string;
+	theme?: ThemeId;
 	event: { name: string; date: string; openBar?: boolean } | null;
 	/** Present when the guest scanned a table code. */
 	ordering?: Ordering;
@@ -264,6 +272,7 @@ export type Op =
 	| { type: 'menu.remove'; eventId: string; recipeId: string }
 	| { type: 'menu.price'; eventId: string; recipeId: string; price: number }
 	| { type: 'currency.set'; currency: string }
+	| { type: 'theme.set'; theme: ThemeId }
 	| { type: 'level.set'; id: string; unit: Level['unit']; full: number; left: number }
 	| { type: 'level.clear'; id: string }
 	| { type: 'cost.set'; id: string; price: number; size: number; unit: Cost['unit'] }

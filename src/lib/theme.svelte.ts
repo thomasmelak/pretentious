@@ -1,0 +1,91 @@
+import head from './assets/head.svg';
+import roseMark from './assets/rose-mark.svg';
+import type { ThemeId } from './shared/types.ts';
+
+export interface Theme {
+	id: ThemeId;
+	/** Shown in the settings switch. */
+	label: string;
+	/** The bar's name, for page titles and screen readers. */
+	name: string;
+	/** Square mark for the bar header and sign-in screen. */
+	mark: string;
+	/** Browser chrome colour on phones. */
+	chrome: string;
+	/** Extra web fonts the look needs, or none. */
+	fonts?: string;
+}
+
+export const THEMES: Record<ThemeId, Theme> = {
+	peacock: {
+		id: 'peacock',
+		label: 'The Pretentious Peacock',
+		name: 'The Pretentious Peacock',
+		mark: head,
+		chrome: '#2C331C'
+	},
+	rosebar: {
+		id: 'rosebar',
+		label: 'Rosebar, Addis Ababa',
+		name: 'Rosebar',
+		mark: roseMark,
+		chrome: '#111010',
+		fonts:
+			'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Source+Sans+3:wght@400;600&display=swap'
+	}
+};
+
+const KEY = 'pp-theme';
+
+const isTheme = (id: unknown): id is ThemeId => typeof id === 'string' && id in THEMES;
+
+function saved(): ThemeId {
+	try {
+		const id = localStorage.getItem(KEY);
+		if (isTheme(id)) return id;
+	} catch {
+		// Storage is off. Use the house look.
+	}
+	return 'peacock';
+}
+
+/**
+ * The look on screen. The bar sets it for everyone in Settings; each screen passes on what
+ * the server says. This device remembers the last one so a reload does not flash the other look.
+ */
+class ThemeState {
+	id = $state<ThemeId>(typeof window === 'undefined' ? 'peacock' : saved());
+	current = $derived(THEMES[this.id]);
+
+	constructor() {
+		if (typeof window !== 'undefined') paint(THEMES[this.id]);
+	}
+
+	/** Wear the look the server sent. Missing means the house look. */
+	use(id: ThemeId | undefined) {
+		const next = isTheme(id) ? id : 'peacock';
+		if (next === this.id) return;
+		this.id = next;
+		try {
+			localStorage.setItem(KEY, next);
+		} catch {
+			// Private windows can refuse. It still applies for this visit.
+		}
+		paint(THEMES[next]);
+	}
+}
+
+function paint(theme: Theme) {
+	const root = document.documentElement;
+	if (theme.id === 'peacock') delete root.dataset.theme;
+	else root.dataset.theme = theme.id;
+	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.chrome);
+	if (theme.fonts && !document.querySelector(`link[href="${theme.fonts}"]`)) {
+		const link = document.createElement('link');
+		link.rel = 'stylesheet';
+		link.href = theme.fonts;
+		document.head.append(link);
+	}
+}
+
+export const theme = new ThemeState();

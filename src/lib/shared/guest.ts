@@ -183,7 +183,8 @@ export function guestView(order: Order, eventOrders: Order[], core: CoreState): 
 		...(order.guest?.name ? { name: order.guest.name } : {}),
 		...(order.readyAt ? { readyAt: order.readyAt } : {}),
 		event: event?.name ?? '',
-		currency: core.currency
+		currency: core.currency,
+		...(core.theme ? { theme: core.theme } : {})
 	};
 }
 

@@ -8,6 +8,7 @@
 	import { calm } from '#lib/motion.ts';
 	import { alertText } from '#lib/shared/guest.ts';
 	import type { GuestOrderView } from '#lib/shared/types.ts';
+	import { theme } from '#lib/theme.svelte.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	// The link itself is the guest's proof that this order is theirs: no account needed.
@@ -22,6 +23,11 @@
 	);
 	let cancelling = $state(false);
 	let told = '';
+
+	// Wear the bar's look, whichever it is tonight.
+	$effect(() => {
+		if (order) theme.use(order.theme);
+	});
 
 	// Collected at the bar: made once the guest is there and has paid.
 	const pickup = $derived(Boolean(order && !order.table));
@@ -139,7 +145,7 @@
 </script>
 
 <svelte:head>
-	<title>{order ? `Order ${order.number} · ` : ''}The Pretentious Peacock</title>
+	<title>{order ? `Order ${order.number} · ` : ''}{theme.current.name}</title>
 </svelte:head>
 
 <main class="wrap order">
@@ -267,7 +273,7 @@
 	}
 	@keyframes glow {
 		to {
-			text-shadow: 0 0 28px rgb(226 185 136 / 0.7);
+			text-shadow: 0 0 28px color-mix(in srgb, var(--gilt) 70%, transparent);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

@@ -344,7 +344,7 @@
 		outline: none;
 	}
 	.trigger:focus-visible {
-		box-shadow: 0 0 0 3px rgb(226 185 136 / 0.3);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--gilt) 30%, transparent);
 	}
 	.trigger:disabled {
 		color: var(--muted);
@@ -509,7 +509,7 @@
 		font-size: 17px;
 	}
 	.option.active {
-		background: rgb(226 185 136 / 0.14);
+		background: color-mix(in srgb, var(--gilt) 14%, transparent);
 	}
 	.option[aria-selected='true'] {
 		color: var(--gilt);

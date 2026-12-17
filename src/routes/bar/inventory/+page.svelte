@@ -731,7 +731,7 @@
 		padding: 2px 4px;
 	}
 	.results li.active {
-		background: rgb(226 185 136 / 0.14);
+		background: color-mix(in srgb, var(--gilt) 14%, transparent);
 	}
 	.results li > button:first-child {
 		flex: 1;
@@ -816,7 +816,7 @@
 	}
 	@keyframes glow {
 		0% {
-			box-shadow: 0 0 0 0 rgb(226 185 136 / 0.8);
+			box-shadow: 0 0 0 0 color-mix(in srgb, var(--gilt) 80%, transparent);
 		}
 		100% {
 			box-shadow: 0 0 0 16px rgb(226 185 136 / 0);

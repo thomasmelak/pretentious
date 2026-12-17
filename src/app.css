@@ -16,7 +16,40 @@
 	--f-display: 'Poiret One', 'Josefin Sans', 'Century Gothic', sans-serif;
 	--f-sans: 'Josefin Sans', 'Century Gothic', 'Avenir Next', sans-serif;
 	--f-serif: 'Cormorant Garamond', Garamond, Georgia, serif;
+	/* Roles built from the colours above, so a theme can change one without the others. */
+	--heading: var(--gilt);
+	--gilt-fill: var(--gilt);
+	--on-gilt: var(--ink);
+	--placeholder: #8d8f7b;
+	--display-weight: 400;
+	--display-case: none;
 	color-scheme: dark;
+}
+
+/*
+ * Rosebar, Addis Ababa: a demo look, switched on in Settings. Black ground, the rose's red for
+ * actions, white serif headings like the wordmark. Only tokens change; every screen follows.
+ */
+:root[data-theme='rosebar'] {
+	--olive: #111010;
+	--olive-deep: #0a0909;
+	--olive-raised: #1b1919;
+	--line: #3b3232;
+	--gilt: #f0393b;
+	--gilt-deep: #8c0b0b;
+	--gilt-fill: #e30a0a;
+	--on-gilt: #ffffff;
+	--vellum: #f7f3f0;
+	--ink: #141212;
+	--muted: #bdb5b2;
+	--pimento: #e30a0a;
+	--peacock: #f3b6b2;
+	--placeholder: #8a8280;
+	--heading: #ffffff;
+	--f-display: 'Playfair Display', 'Didot', 'Bodoni 72', Georgia, serif;
+	--f-sans: 'Source Sans 3', 'Helvetica Neue', Arial, sans-serif;
+	--f-serif: 'Playfair Display', Georgia, serif;
+	--display-weight: 600;
 }
 
 *,
@@ -44,8 +77,8 @@ h1,
 h2,
 h3 {
 	font-family: var(--f-display);
-	font-weight: 400;
-	color: var(--gilt);
+	font-weight: var(--display-weight);
+	color: var(--heading);
 	margin: 0;
 	text-wrap: balance;
 	letter-spacing: 0.02em;
@@ -183,14 +216,15 @@ section + section {
 	border-radius: 0;
 }
 .btn:hover {
-	background: rgb(226 185 136 / 0.12);
+	background: color-mix(in srgb, var(--gilt) 12%, transparent);
 }
 .btn.primary {
-	background: var(--gilt);
-	color: var(--ink);
+	background: var(--gilt-fill);
+	border-color: var(--gilt-fill);
+	color: var(--on-gilt);
 }
 .btn.primary:hover {
-	background: #ecc99e;
+	background: color-mix(in srgb, var(--gilt-fill) 82%, white);
 }
 .btn.quiet {
 	border-color: var(--line);
@@ -238,7 +272,7 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-	color: #8d8f7b;
+	color: var(--placeholder);
 }
 
 .badge {

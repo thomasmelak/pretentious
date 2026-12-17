@@ -606,7 +606,7 @@
 	}
 	.open-bar.on {
 		border-color: var(--gilt);
-		background: rgb(226 185 136 / 0.08);
+		background: color-mix(in srgb, var(--gilt) 8%, transparent);
 	}
 	.details {
 		display: grid;
@@ -630,7 +630,7 @@
 		transition: background 200ms;
 	}
 	.list li:hover {
-		background: rgb(226 185 136 / 0.05);
+		background: color-mix(in srgb, var(--gilt) 5%, transparent);
 	}
 	.off :global(.glass) {
 		opacity: 0.45;
