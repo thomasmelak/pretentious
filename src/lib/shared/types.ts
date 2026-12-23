@@ -1,3 +1,4 @@
+import type { TasteShape } from './taste.ts';
 export type Category =
 	| 'spirit'
 	| 'liqueur'
@@ -243,6 +244,10 @@ export interface PublicMenu {
 		profile: Profile;
 		/** Base spirit family, or null for aperitifs and liqueur-led drinks. */
 		spirit: Family | null;
+		/** Alcohol by volume after ice, in percent, worked out from the recipe. */
+		abv: number;
+		/** How sweet, sour, bitter, fruity, floral and herbal it is, each 0 to 1. */
+		taste: TasteShape;
 		/** `each` marks a count of pieces, such as one olive, rather than ounces. */
 		ingredients: { name: string; amount: string; optional?: boolean; each?: boolean }[];
 		price: number;

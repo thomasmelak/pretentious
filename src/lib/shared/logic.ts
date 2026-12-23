@@ -1,5 +1,6 @@
 import { INGREDIENTS, PROFILES, RECIPES } from './catalog.ts';
 import { countable, usage } from './measure.ts';
+import { tasteOf } from './taste.ts';
 import type {
 	BarEvent,
 	CoreState,
@@ -189,6 +190,7 @@ export function publicMenu(core: CoreState): PublicMenu {
 						color: recipe.color || DEFAULT_COLOR,
 						profile: profileOf(recipe),
 						spirit: spiritOf(recipe, ingredients),
+						...tasteOf(recipe.ingredients, recipe.method, ingredients),
 						ingredients: recipe.ingredients.map((i) => ({
 							name: ingredients.get(i.id)?.name ?? i.id,
 							amount: i.amount,

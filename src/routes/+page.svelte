@@ -5,15 +5,18 @@
 	import { api } from '#lib/api.ts';
 	import { guest, orderLink } from '#lib/guest.svelte.ts';
 	import { GUEST_LIMITS, NAME_MAX } from '#lib/shared/guest.ts';
+	import FlavourChart from '#lib/components/FlavourChart.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
 	import Peacock from '#lib/components/Peacock.svelte';
 	import Rose from '#lib/components/Rose.svelte';
 	import ProfileIcon from '#lib/components/ProfileIcon.svelte';
+	import StrengthMeter from '#lib/components/StrengthMeter.svelte';
 	import { eventDate, money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
 	import { FAMILIES, NO_FAMILY, PROFILES } from '#lib/shared/catalog.ts';
 	import { listNames, menuChanges } from '#lib/shared/logic.ts';
 	import { measures } from '#lib/shared/measure.ts';
+	import { TASTES, type TasteShape } from '#lib/shared/taste.ts';
 	import type { GuestOrderView, Payment, Profile, PublicMenu } from '#lib/shared/types.ts';
 	import { theme } from '#lib/theme.svelte.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
@@ -281,6 +284,17 @@
 		};
 	});
 
+	/** The tastes a drink leads with, in words: "Sour, sweet and a little herbal." */
+	function tasteLine(taste: TasteShape): string {
+		const strong = TASTES.filter((t) => taste[t.id] >= 0.5).sort((a, b) => taste[b.id] - taste[a.id]);
+		const hint = TASTES.filter((t) => taste[t.id] >= 0.2 && taste[t.id] < 0.5);
+		const words = strong.map((t) => t.label.toLowerCase());
+		if (hint.length) words.push(`a little ${hint.map((t) => t.label.toLowerCase()).join(' and ')}`);
+		if (!words.length) return 'Clean and dry.';
+		const line = words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0];
+		return line[0].toUpperCase() + line.slice(1) + '.';
+	}
+
 	function opine() {
 		let n = lastOpinion;
 		const lines = theme.id === 'rosebar' ? ROSE_OPINIONS : OPINIONS;
@@ -456,10 +470,23 @@
 										{#if profile}
 											<p class="profile"><ProfileIcon profile={profile.id} size={18} /> {profile.label}</p>
 										{/if}
+										{#if item.abv !== undefined}
+											<p class="strength-row"><StrengthMeter abv={item.abv} /></p>
+										{/if}
 										<p class="note">{theme.id === 'rosebar' ? item.note.replace(/the peacock/gi, 'the rose') : item.note}</p>
 									</div>
 									<div class="side">
 										{#if !openBar}<span class="price">{money(item.price, currency)}</span>{/if}
+										{#if item.taste && open !== item.id}
+											<button
+												type="button"
+												class="mini-taste"
+												aria-label={`How ${item.name} tastes`}
+												onclick={() => (open = item.id)}
+											>
+												<FlavourChart taste={item.taste} size={46} name={item.name} />
+											</button>
+										{/if}
 										{#if canOrder}
 											{@const qty = round[item.id] ?? 0}
 											<button
@@ -478,6 +505,17 @@
 								</div>
 								{#if open === item.id}
 									<div id={`more-${item.id}`} class="more" transition:slide={{ duration: calm(350) }}>
+										{#if item.taste}
+											<div class="taste">
+												<FlavourChart taste={item.taste} size={280} name={item.name} />
+												<div>
+													<p class="eyebrow">How it tastes</p>
+													<p class="tastes">{tasteLine(item.taste)}</p>
+													<p class="eyebrow">How strong</p>
+													<StrengthMeter abv={item.abv} detail />
+												</div>
+											</div>
+										{/if}
 										<table>
 											<caption class="eyebrow">In the glass</caption>
 											<tbody>
@@ -801,6 +839,38 @@
 	.side .price {
 		font-size: 20px;
 		padding-top: 18px;
+	}
+	.strength-row {
+		margin-top: 4px;
+	}
+	.mini-taste {
+		all: unset;
+		display: block;
+		margin-top: 10px;
+		cursor: pointer;
+		border-radius: 50%;
+	}
+	.mini-taste:focus-visible {
+		outline: 2px solid var(--peacock);
+		outline-offset: 2px;
+	}
+	.taste {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 24px;
+		margin: 4px 0 18px;
+	}
+	.taste > div {
+		display: grid;
+		gap: 4px;
+		min-width: 160px;
+		flex: 1;
+	}
+	.taste .tastes {
+		margin-bottom: 10px;
+		font-size: 17px;
+		color: var(--vellum);
 	}
 	.more {
 		margin: 0;
