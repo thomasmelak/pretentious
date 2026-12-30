@@ -4,10 +4,12 @@
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
 	import Dropdown from '#lib/components/Dropdown.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import IngredientIcon from '#lib/components/IngredientIcon.svelte';
+	import IngredientSheet from '#lib/components/IngredientSheet.svelte';
 	import { money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
-	import { CATEGORIES, FAMILIES, INGREDIENTS } from '#lib/shared/catalog.ts';
+	import { CATEGORIES, FAMILIES } from '#lib/shared/catalog.ts';
 	import { LOW_AT, listNames, menuRows, slug, supplies } from '#lib/shared/logic.ts';
 	import { formatMl, formatOz, ML_PER_OZ } from '#lib/shared/measure.ts';
 	import type { Category, Family, Ingredient, Op } from '#lib/shared/types.ts';
@@ -47,11 +49,6 @@
 	const FAMILY_OPTIONS = [
 		{ value: '' as const, label: 'No family', hint: 'Not a base spirit' },
 		...FAMILIES.map((f) => ({ value: f.id, label: f.label }))
-	];
-	const UNITS = [
-		{ value: 'ml' as const, label: 'Millilitres', hint: 'Bottles, juice, syrups' },
-		{ value: 'oz' as const, label: 'Ounces', hint: 'Saved as millilitres, 30 to the ounce' },
-		{ value: 'each' as const, label: 'Pieces', hint: 'Limes, eggs, olives, sprigs' }
 	];
 
 	let search = $state('');
@@ -161,63 +158,9 @@
 		restock({ type: 'stock.set', ids: [id], inStock: !stock.has(id) });
 	}
 
-	// The open card: its level and its details.
+	// The ingredient whose popup is open.
 	let openId = $state<string | null>(null);
-	let editing = $state<Ingredient | null>(null);
-	let unit = $state<'ml' | 'oz' | 'each'>('ml');
-	let full = $state('');
-	let left = $state('');
-	let costPrice = $state('');
-	let costSize = $state('');
-	let costUnit = $state<'ml' | 'oz' | 'each'>('ml');
-	const original = (id: string) => INGREDIENTS.find((i) => i.id === id);
-
-	function openCard(item: Ingredient) {
-		if (openId === item.id) {
-			openId = null;
-			return;
-		}
-		openId = item.id;
-		editing = { ...item };
-		const level = bar.core.levels?.[item.id];
-		unit = level?.unit === 'each' ? 'each' : 'ml';
-		full = level ? String(level.full) : '';
-		left = level ? String(Math.max(0, level.left)) : '';
-		const cost = bar.core.costs?.[item.id];
-		costUnit = cost?.unit ?? level?.unit ?? (item.category === 'fresh' ? 'each' : 'ml');
-		costPrice = cost ? String(cost.price) : '';
-		costSize = cost ? String(cost.size) : level && level.unit === costUnit ? String(level.full) : '';
-	}
-
-	function switchCostUnit(next: 'ml' | 'oz' | 'each') {
-		const n = Number(costSize);
-		if (costSize && Number.isFinite(n)) {
-			if (costUnit === 'ml' && next === 'oz') costSize = String(Math.round((n / ML_PER_OZ) * 100) / 100);
-			if (costUnit === 'oz' && next === 'ml') costSize = String(Math.round(n * ML_PER_OZ * 100) / 100);
-		}
-		costUnit = next;
-	}
-
-	async function saveCost(e: SubmitEvent) {
-		e.preventDefault();
-		if (!editing) return;
-		const size = Number(costSize || (costUnit === 'each' ? 1 : 0)) * (costUnit === 'oz' ? ML_PER_OZ : 1);
-		const ok = await bar.dispatch({
-			type: 'cost.set',
-			id: editing.id,
-			price: Number(costPrice),
-			size,
-			unit: costUnit === 'each' ? 'each' : 'ml'
-		});
-		if (ok) toasts.push(`${editing.name} priced. Every drink that uses it now has a cost.`, 'ok');
-	}
-
-	async function clearCost(id: string) {
-		if (await bar.dispatch({ type: 'cost.clear', id })) {
-			costPrice = '';
-			costSize = '';
-		}
-	}
+	const opened = $derived(bar.ingredients.find((i) => i.id === openId));
 
 	/** "$28 for 700 ml", "$0.40 each", "$12 for 12". */
 	function costText(id: string): string | null {
@@ -226,69 +169,6 @@
 		const cur = bar.core.currency;
 		if (c.unit === 'each') return c.size === 1 ? `${money(c.price, cur)} each` : `${money(c.price, cur)} for ${c.size}`;
 		return `${money(c.price, cur)} for ${c.size} ml`;
-	}
-
-	function switchUnit(next: 'ml' | 'oz' | 'each') {
-		const convert = (text: string, factor: number) => {
-			const n = Number(text);
-			return text && Number.isFinite(n) ? String(Math.round(n * factor * 100) / 100) : text;
-		};
-		if (unit === 'ml' && next === 'oz') [full, left] = [convert(full, 1 / ML_PER_OZ), convert(left, 1 / ML_PER_OZ)];
-		if (unit === 'oz' && next === 'ml') [full, left] = [convert(full, ML_PER_OZ), convert(left, ML_PER_OZ)];
-		unit = next;
-	}
-
-	async function saveLevel(e: SubmitEvent) {
-		e.preventDefault();
-		if (!editing) return;
-		const factor = unit === 'oz' ? ML_PER_OZ : 1;
-		const f = Number(full) * factor;
-		const l = left === '' ? f : Number(left) * factor;
-		const ok = await bar.dispatch({
-			type: 'level.set',
-			id: editing.id,
-			unit: unit === 'each' ? 'each' : 'ml',
-			full: f,
-			left: l
-		});
-		if (ok) toasts.push(`Counting ${editing.name}. Drinks made on the bartender screen use it up.`, 'ok');
-	}
-
-	async function refill(id: string, name: string) {
-		if (await bar.dispatch({ type: 'level.restock', id })) {
-			const level = bar.core.levels?.[id];
-			if (level) left = String(unit === 'oz' ? level.full / ML_PER_OZ : level.full);
-			toasts.push(`${name} restocked.`, 'ok');
-		}
-	}
-
-	async function stopCounting(id: string, name: string) {
-		if (await bar.dispatch({ type: 'level.clear', id })) {
-			full = '';
-			left = '';
-			toasts.push(`No longer counting ${name}.`);
-		}
-	}
-
-	async function saveEdit(e: SubmitEvent) {
-		e.preventDefault();
-		if (!editing) return;
-		const ok = await bar.dispatch({ type: 'ingredient.update', ingredient: editing });
-		if (ok) toasts.push(`${editing.name} saved. Every recipe that uses it follows along.`, 'ok');
-	}
-
-	async function removeEditing() {
-		if (!editing) return;
-		const builtIn = original(editing.id);
-		const question = builtIn
-			? `Go back to calling it ${builtIn.name}?`
-			: `Delete ${editing.name} from the shelf?`;
-		if (!confirm(question)) return;
-		const ok = await bar.dispatch({ type: 'ingredient.remove', id: editing.id });
-		if (ok) {
-			toasts.push(builtIn ? `${builtIn.name} is itself again.` : `${editing.name} deleted.`);
-			openId = null;
-		}
 	}
 
 	const amountText = (n: number, u: 'ml' | 'each') =>
@@ -512,120 +392,15 @@
 					<button
 						class="more"
 						aria-label={`Count, price or edit ${item.name}`}
-						aria-expanded={openId === item.id}
-						onclick={() => openCard(item)}
+						aria-haspopup="dialog"
+						onclick={() => (openId = item.id)}
 					>
-						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-							<circle cx="3" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="13" cy="8" r="1.5" />
-						</svg>
+						<Icon name="pencil" size={18} />
 					</button>
 				</article>
 			{/each}
 		</div>
 
-		{#if openId && editing && group.items.some((i) => i.id === openId)}
-			{@const s = supply.get(openId)}
-			<div class="card detail" transition:slide={{ duration: calm(250) }}>
-				<div class="detail-head">
-					<IngredientIcon ingredient={editing} size={44} />
-					<div>
-						<p class="eyebrow">{original(editing.id)?.name ?? editing.name}</p>
-						<h3>{s ? amountText(s.level.left, s.level.unit) : 'Not counted'}</h3>
-					</div>
-					<button class="btn small quiet" onclick={() => (openId = null)}>Close</button>
-				</div>
-
-				<form class="part" onsubmit={saveLevel}>
-					<p class="eyebrow">Count it</p>
-					<p class="muted small">
-						Say what a full restock holds and what is left. Drinks marked made on the bartender screen
-						use it up, and the bartender is warned when about {LOW_AT} drinks are left.
-					</p>
-					<div class="fields">
-						<label>Full <input type="number" min="0" step="any" bind:value={full} required placeholder={unit === 'each' ? '24' : unit === 'oz' ? '25' : '700'} /></label>
-						<label>Left now <input type="number" min="0" step="any" bind:value={left} placeholder="Full" /></label>
-						<Dropdown label="Counted in" options={UNITS} value={unit} onchange={switchUnit} />
-					</div>
-					<div class="row">
-						<button class="btn small primary">{s ? 'Save count' : 'Start counting'}</button>
-						{#if s}
-							<button type="button" class="btn small" onclick={() => editing && refill(editing.id, editing.name)}>Restocked</button>
-							<button type="button" class="btn small quiet" onclick={() => editing && stopCounting(editing.id, editing.name)}>Stop counting</button>
-						{/if}
-					</div>
-				</form>
-
-				<form class="part" onsubmit={saveCost}>
-					<p class="eyebrow">Price it</p>
-					<p class="muted small">
-						What you pay, and for how much: a 700 ml bottle, a litre of juice, a bag of 24 limes or one
-						egg. Each drink's cost and the menu budget on the event page are worked out from it.
-					</p>
-					<div class="fields">
-						<label>
-							Price paid
-							<input type="number" min="0" step="any" bind:value={costPrice} required placeholder="28" aria-describedby="cost-cur" />
-						</label>
-						<label>
-							For
-							<input
-								type="number"
-								min="0"
-								step="any"
-								bind:value={costSize}
-								required={costUnit !== 'each'}
-								placeholder={costUnit === 'each' ? '1' : costUnit === 'oz' ? '25' : '700'}
-							/>
-						</label>
-						<Dropdown label="Sized in" options={UNITS} value={costUnit} onchange={switchCostUnit} />
-					</div>
-					<p class="muted small" id="cost-cur">
-						{#if Number(costPrice) > 0 && Number(costSize || (costUnit === 'each' ? 1 : 0)) > 0}
-							{@const per = Number(costPrice) / (Number(costSize || 1) * (costUnit === 'oz' ? ML_PER_OZ : 1))}
-							That is {costUnit === 'each' ? `${money(per, bar.core.currency)} a piece` : `${money(per * ML_PER_OZ, bar.core.currency)} an ounce (30 ml)`}.
-						{:else}
-							Prices are in {bar.core.currency}.
-						{/if}
-					</p>
-					<div class="row">
-						<button class="btn small primary">{bar.core.costs?.[editing.id] ? 'Save price' : 'Set price'}</button>
-						{#if bar.core.costs?.[editing.id]}
-							<button type="button" class="btn small quiet" onclick={() => editing && clearCost(editing.id)}>Remove price</button>
-						{/if}
-					</div>
-				</form>
-
-				<form class="part" onsubmit={saveEdit}>
-					<p class="eyebrow">Details</p>
-					<div class="fields">
-						<label>Name <input bind:value={editing.name} required maxlength="60" /></label>
-						<Dropdown
-							label="Shelf"
-							options={CATEGORIES.map((c) => ({ value: c.id, label: c.label }))}
-							bind:value={editing.category}
-							icon={shelfIcon}
-						/>
-						{#if editing.category === 'spirit'}
-							<Dropdown
-								label="Spirit family"
-								options={FAMILY_OPTIONS}
-								value={editing.family ?? ''}
-								onchange={(v) => editing && (editing.family = v || undefined)}
-								icon={familyIcon}
-							/>
-						{/if}
-					</div>
-					<div class="row">
-						<button class="btn small primary">Save details</button>
-						{#if !original(editing.id)}
-							<button type="button" class="btn small quiet danger" onclick={removeEditing}>Delete</button>
-						{:else if group.items.find((i) => i.id === openId)?.edited}
-							<button type="button" class="btn small quiet" onclick={removeEditing}>Restore original</button>
-						{/if}
-					</div>
-				</form>
-			</div>
-		{/if}
 	</section>
 {:else}
 	<p class="empty" in:fade={{ duration: calm(200) }}>
@@ -663,6 +438,19 @@
 		{/if}
 	</form>
 </section>
+
+{#if opened}
+	{#key opened.id}
+		<IngredientSheet
+			item={opened}
+			drinksLeft={supply.get(opened.id)?.drinksLeft}
+			onstock={restock}
+			onclose={() => (openId = null)}
+			{shelfIcon}
+			{familyIcon}
+		/>
+	{/key}
+{/if}
 
 <style>
 	.warn {
@@ -886,22 +674,19 @@
 	}
 	.more {
 		position: absolute;
-		top: 6px;
-		right: 6px;
+		top: 2px;
+		right: 2px;
 		display: grid;
 		place-items: center;
-		width: 34px;
-		height: 34px;
+		width: 44px;
+		height: 44px;
 		color: var(--muted);
-		fill: currentColor;
 		background: none;
 		border: 1px solid transparent;
 		cursor: pointer;
 	}
-	.more:hover,
-	.more[aria-expanded='true'] {
+	.more:hover {
 		color: var(--gilt);
-		border-color: var(--line);
 	}
 	.meter {
 		height: 4px;
@@ -930,40 +715,6 @@
 		font-size: 13px;
 		color: var(--gilt);
 		font-variant-numeric: tabular-nums;
-	}
-	.detail {
-		margin-top: 14px;
-		border-color: var(--gilt);
-		gap: 18px;
-		position: relative;
-		z-index: 3;
-	}
-	.detail-head {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-	}
-	.detail-head > div {
-		flex: 1;
-	}
-	.part {
-		display: grid;
-		gap: 10px;
-		padding-top: 14px;
-		border-top: 1px solid var(--line);
-	}
-	.small {
-		font-size: 14px;
-	}
-	.fields {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-		gap: 12px;
-		align-items: end;
-	}
-	.danger {
-		color: var(--out);
-		border-color: var(--out);
 	}
 	.check {
 		display: flex;

@@ -8,12 +8,14 @@
 	import GuestQueue from '#lib/components/GuestQueue.svelte';
 	import GuestRequests from '#lib/components/GuestRequests.svelte';
 	import { whoFor } from '#lib/shared/guest.ts';
+	import { placesIn } from '#lib/shared/places.ts';
 	import { calm } from '#lib/motion.ts';
 	import {
 		countName,
 		DEFAULT_COLOR,
 		listNames,
 		menuRows,
+		orderName,
 		orderNumbers,
 		profileOf,
 		queue,
@@ -65,7 +67,10 @@
 		};
 	});
 
-	const number = (o: Order) => numbers.get(o.id) ?? '';
+	/** "Order 14", or "Number 5" for a guest called from the queue. */
+	const called = (o: Order) => orderName(o, numbers.get(o.id));
+	/** The next guest to call, once this one has their drinks. */
+	const nextUp = $derived(event ? placesIn(bar.places, event.id, 'waiting')[0] : undefined);
 
 	function waited(o: Order) {
 		const minutes = Math.max(0, Math.floor((now - new Date(o.at).getTime()) / 60_000));
@@ -103,16 +108,34 @@
 		toasts.push(`${s.name} is 86'd.${gone.length ? ` Off the menu: ${listNames(gone)}.` : ''}`, 'out', 7000);
 	}
 
-	async function markReady() {
+	/**
+	 * The order is made. A guest from the queue is standing there, so their drinks go straight
+	 * to them, and the next guest can be called with the same tap.
+	 */
+	async function markReady(to: 'ready' | 'served' = order?.guest?.place ? 'served' : 'ready', callNext = false) {
 		if (!order || !allMade || busy) return;
 		busy = true;
 		const finished = order;
-		const ok = await bar.setStatus(finished, 'ready');
+		const next = nextUp;
+		const ok = await bar.setStatus(finished, to);
+		if (ok) {
+			lastReady = finished;
+			pour.set({ orderId: '', done: [] });
+			const calledNext = callNext && next && (await bar.setPlace(next, 'called'));
+			toasts.push(
+				`${called(finished)} is ${to === 'served' ? 'served' : 'ready for pickup'}.${calledNext ? ` Number ${next.number} is called.` : ''}`,
+				'ok'
+			);
+		}
 		busy = false;
-		if (!ok) return;
-		lastReady = finished;
-		pour.set({ orderId: '', done: [] });
-		toasts.push(`Order ${number(finished)} is ready for pickup.`, 'ok');
+	}
+
+	/** Tapped Paid on the wrong guest: back it goes, to be paid for. */
+	async function notPaid() {
+		if (!order || done.length || busy) return;
+		busy = true;
+		await bar.setStatus(order, 'pending');
+		busy = false;
 	}
 
 	/** Step back: unmake the last drink, or pull the order just sent back onto the bar. */
@@ -133,7 +156,7 @@
 		lastReady = null;
 		// It is the oldest order, so it comes straight back to the top, all drinks made.
 		pour.set({ orderId: back.id, done: rounds(back).map((r) => r.recipeId) });
-		toasts.push(`Order ${number(back)} is back on the bar.`);
+		toasts.push(`${called(back)} is back on the bar.`);
 	}
 
 	function onKey(e: KeyboardEvent) {
@@ -146,7 +169,7 @@
 			// A focused button would also be clicked by the space bar when it comes back up.
 			if (target instanceof HTMLButtonElement) target.blur();
 			if (current) makeRound();
-			else markReady();
+			else markReady(undefined, Boolean(order?.guest?.place && nextUp));
 		} else if (e.key === 'Backspace') {
 			e.preventDefault();
 			undo();
@@ -217,7 +240,7 @@
 			<!-- The order: every drink in it, and how far along it is. -->
 			<section class="card order" aria-label="Current order">
 				<div class="spread">
-					<h2>Order {number(order)}</h2>
+					<h2>{called(order)}</h2>
 					<span class="eyebrow">{waited(order)}</span>
 				</div>
 				{#if order.guest}<p class="eyebrow guest">{whoFor(order)}</p>{/if}
@@ -236,8 +259,11 @@
 					{/each}
 				</ol>
 				<p class="muted small">
-					{list.reduce((n, r) => n + r.qty, 0)} drinks in this order, {order.payment === 'open' ? 'open bar' : order.guest ? `pays by ${order.payment === 'cash' ? 'cash' : 'card'} on delivery` : `paid ${order.payment}`}.
+					{countName(list.reduce((n, r) => n + r.qty, 0), 'drink')} in this order, {order.payment === 'open' ? 'open bar' : order.guest?.table ? `pays by ${order.payment === 'cash' ? 'cash' : 'card'} on delivery` : `paid ${order.payment === 'cash' ? 'cash' : 'by card'}`}.
 				</p>
+				{#if order.guest?.place && !done.length}
+					<button class="btn small quiet" disabled={busy} onclick={notPaid}>Not paid yet? Put it back</button>
+				{/if}
 			</section>
 
 			<!-- The drink being made, front and centre. -->
@@ -282,12 +308,24 @@
 								</span>
 							{/each}
 						</div>
-						<span class="eyebrow">Order {number(order)} is made</span>
+						<span class="eyebrow">{called(order)} is made</span>
 						<h2>{roundsText(order)}</h2>
-						<p class="muted">Mark it done and the waiter is told it is ready to pick up.</p>
-						<button class="btn primary done" disabled={busy} onclick={markReady}>
-							Mark order {number(order)} done <kbd>Space</kbd>
-						</button>
+						{#if order.guest?.place}
+							<button class="btn primary done" disabled={busy} onclick={() => markReady('served', Boolean(nextUp))}>
+								{nextUp ? `Handed over, call ${nextUp.number}` : 'Handed over'} <kbd>Space</kbd>
+							</button>
+							<div class="row">
+								{#if nextUp}
+									<button class="btn small quiet" disabled={busy} onclick={() => markReady('served')}>Only hand over</button>
+								{/if}
+								<button class="btn small quiet" disabled={busy} onclick={() => markReady('ready')}>Not at the bar? Tell their phone</button>
+							</div>
+						{:else}
+							<p class="muted">Mark it done and the waiter is told it is ready to pick up.</p>
+							<button class="btn primary done" disabled={busy} onclick={() => markReady()}>
+								Mark {called(order).toLowerCase()} done <kbd>Space</kbd>
+							</button>
+						{/if}
 					</div>
 				{/if}
 				<button
@@ -350,7 +388,7 @@
 					<p class="muted">This recipe is no longer in the library. Make it from memory.</p>
 				{:else}
 					<h2>All made</h2>
-					<p class="muted">Check the tray against the order, then mark it done.</p>
+					<p class="muted">Check the drinks against the order, then hand them over.</p>
 				{/if}
 			</section>
 		</div>
@@ -360,7 +398,7 @@
 			<p>All caught up. Polish a glass.</p>
 			{#if lastReady}
 				<button class="btn small quiet" disabled={busy} onclick={undo}>
-					Bring back order {number(lastReady)} <kbd>⌫</kbd>
+					Bring back {called(lastReady).toLowerCase()} <kbd>⌫</kbd>
 				</button>
 			{/if}
 		</div>
@@ -383,7 +421,7 @@
 						out:fade={{ duration: calm(150) }}
 					>
 						<div class="spread">
-							<b>Order {number(o)}</b>
+							<b>{called(o)}</b>
 							<span class="eyebrow">{i === 0 ? 'Next' : waited(o)}</span>
 						</div>
 						<ul>

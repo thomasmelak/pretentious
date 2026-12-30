@@ -4,7 +4,7 @@
 	import { slide } from 'svelte/transition';
 	import { bar } from '#lib/bar.svelte.ts';
 	import { calm } from '#lib/motion.ts';
-	import { orderNumbers, queue, roundsText } from '#lib/shared/logic.ts';
+	import { orderName, orderNumbers, queue, roundsText } from '#lib/shared/logic.ts';
 	import { theme } from '#lib/theme.svelte.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 	import { ticket } from '#lib/stores/ticket.ts';
@@ -57,7 +57,7 @@
 		if (seen && !here.startsWith('/bar/bartender')) {
 			const numbers = orderNumbers(bar.orders);
 			for (const o of ready) {
-				if (!seen.has(o.id)) toasts.push(`Order ${numbers.get(o.id)} is ready: ${roundsText(o)}.`, 'ok', 8000);
+				if (!seen.has(o.id)) toasts.push(`${orderName(o, numbers.get(o.id))} is ready: ${roundsText(o)}.`, 'ok', 8000);
 			}
 		}
 		seen = new Set(ids);
@@ -74,7 +74,7 @@
 			for (const o of pending) {
 				if (!seenPending.has(o.id)) {
 					toasts.push(
-						`New from a guest, order ${numbers.get(o.id)}: ${roundsText(o)}. ${paysFirst(o) ? 'Held until they pay at the bar.' : 'Accept it on Orders.'}`,
+						`New from a guest, ${orderName(o, numbers.get(o.id)).toLowerCase()}: ${roundsText(o)}. ${paysFirst(o) ? 'Held until they pay at the bar.' : 'Accept it on Orders.'}`,
 						'ok',
 						8000
 					);
@@ -152,7 +152,7 @@
 					{/if}
 					{#if ready.length && !here.startsWith('/bar/orders')}
 						<a href="#/bar/orders" class="go">
-							{ready.length === 1 ? `Order ${orderNumbers(bar.orders).get(ready[0].id)} is` : `${ready.length} orders are`} ready for pickup →
+							{ready.length === 1 ? `${orderName(ready[0], orderNumbers(bar.orders).get(ready[0].id))} is` : `${ready.length} orders are`} ready for pickup →
 						</a>
 					{/if}
 					{#if openDrinks && !here.startsWith('/bar/orders')}
@@ -246,6 +246,7 @@
 		display: flex;
 		gap: 4px;
 		overflow-x: auto;
+		scrollbar-width: none;
 		margin-inline: -6px;
 	}
 	nav a {

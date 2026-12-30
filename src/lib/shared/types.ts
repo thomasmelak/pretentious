@@ -149,6 +149,8 @@ export interface Level {
 	unit: 'ml' | 'each';
 	full: number;
 	left: number;
+	/** Millilitres in one bottle, when it is counted by the bottle. */
+	size?: number;
 }
 
 /** 'open' is an order at an open bar: nobody pays for it. */
@@ -175,6 +177,8 @@ export interface Order {
 	 * served. Orders taken before the bartender queue existed have none and count as served.
 	 */
 	status?: OrderStatus;
+	/** ISO timestamp of when it went to the bartender, for an order that was held first. */
+	queuedAt?: string;
 	/** ISO timestamp of when the bartender marked it ready. */
 	readyAt?: string;
 	/** Sent by a guest from their own phone, rather than rung up by staff. */
@@ -188,6 +192,8 @@ export interface GuestInfo {
 	table: string;
 	/** What to call out, if the guest gave a name. */
 	name?: string;
+	/** Their place in the queue, for a guest who ordered when they were called. */
+	place?: { id: string; number: number };
 }
 
 /**
@@ -200,6 +206,8 @@ export const ORDER_STATUSES: OrderStatus[] = ['pending', 'waiting', 'ready', 'se
 
 export interface OrderInput {
 	eventId: string;
+	/** The place in the queue of the called guest it is for, if any. */
+	place?: string;
 	payment: Payment;
 	lines: { recipeId: string; qty: number }[];
 }
@@ -260,12 +268,30 @@ export interface Place {
 	status: PlaceStatus;
 	calledAt?: string;
 	name?: string;
+	/** Staff gave them the number by hand: there is no phone to order from. */
+	noPhone?: boolean;
 }
 
 /** What a guest sends to hold a place. */
-export type PlaceInput = Pick<GuestOrderInput, 'code' | 'name' | 'device' | 'check' | 'website'>;
+export type PlaceInput = Partial<Pick<GuestOrderInput, 'code'>> &
+	Pick<GuestOrderInput, 'name' | 'device' | 'check' | 'website'>;
 
 /** What a guest can see of their own place. */
+export interface PlaceOrder {
+	status: OrderStatus;
+	lines: OrderLine[];
+	total: number;
+	payment: Payment;
+	currency: string;
+}
+
+/** A called guest's order, sent from their phone. Their private link says whose it is. */
+export interface PlaceOrderInput {
+	id: string;
+	key: string;
+	lines: { recipeId: string; qty: number }[];
+}
+
 export interface PlaceView {
 	id: string;
 	number: number;
@@ -279,6 +305,10 @@ export interface PlaceView {
 	byline?: string;
 	/** The event is no longer the live one. */
 	over: boolean;
+	/** They have been called and can send their order from this phone. */
+	choose?: boolean;
+	/** What they ordered once called. */
+	order?: PlaceOrder;
 	theme?: ThemeId;
 }
 
@@ -297,6 +327,8 @@ export interface PublicMenu {
 	event: { name: string; date: string; openBar?: boolean; logo?: EventLogo; byline?: string } | null;
 	/** Present when the guest scanned a table code. */
 	ordering?: Ordering;
+	/** Guests can hold a place in the queue from this menu, without scanning a code. */
+	queue?: true;
 	/** Public keys the guest's phone needs: the bot check and push alerts. Absent when off. */
 	keys?: { check?: string; push?: string };
 	items: {
@@ -356,7 +388,7 @@ export type Op =
 	| { type: 'menu.shot'; eventId: string; recipeId: string; shot: Shot | null }
 	| { type: 'currency.set'; currency: string }
 	| { type: 'theme.set'; theme: ThemeId }
-	| { type: 'level.set'; id: string; unit: Level['unit']; full: number; left: number }
+	| { type: 'level.set'; id: string; unit: Level['unit']; full: number; left: number; size?: number }
 	| { type: 'level.clear'; id: string }
 	| { type: 'cost.set'; id: string; price: number; size: number; unit: Cost['unit'] }
 	| { type: 'cost.clear'; id: string }

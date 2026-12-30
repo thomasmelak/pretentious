@@ -14,10 +14,11 @@ import {
 	GUEST_LIMITS,
 	guestView,
 	holdMinutes,
+	queueIsOpen,
 	signCode
 } from '../src/lib/shared/guest.ts';
 import { activeEvent, buildOrder, emptyCore, publicMenu } from '../src/lib/shared/logic.ts';
-import { NEARLY, PLACE_STATUSES, placeView } from '../src/lib/shared/places.ts';
+import { NEARLY, orderFor, PLACE_STATUSES, placeView } from '../src/lib/shared/places.ts';
 import { LOGO_MAX_BYTES } from '../src/lib/shared/logo.ts';
 import { applyOp } from '../src/lib/shared/reducer.ts';
 import { ORDER_STATUSES } from '../src/lib/shared/types.ts';
@@ -29,8 +30,10 @@ import type {
 	Order,
 	OrderInput,
 	OrderStatus,
+	Ordering,
 	Place,
 	PlaceInput,
+	PlaceOrderInput,
 	PlaceStatus,
 	PublicMenu
 } from '../src/lib/shared/types.ts';
@@ -149,15 +152,20 @@ async function listOrders(env: Env): Promise<Order[]> {
 }
 
 async function updateOrder(env: Env, id: unknown, change: (order: Order) => Order): Promise<Order> {
-	const row = await env.DB.prepare('SELECT data FROM orders WHERE id = ?')
-		.bind(String(id))
-		.first<{ data: string }>();
-	if (!row) throw new HttpError(404, 'That order no longer exists.');
-	const order = change(JSON.parse(row.data));
-	await env.DB.prepare('UPDATE orders SET data = ? WHERE id = ?')
-		.bind(JSON.stringify(order), order.id)
-		.run();
-	return order;
+	// The guest and the bar can both change an order in the same moment, so each change only
+	// lands on the order it was worked out from.
+	for (let tries = 0; tries < 5; tries++) {
+		const row = await env.DB.prepare('SELECT data FROM orders WHERE id = ?')
+			.bind(String(id))
+			.first<{ data: string }>();
+		if (!row) throw new HttpError(404, 'That order no longer exists.');
+		const order = change(JSON.parse(row.data));
+		const { meta } = await env.DB.prepare('UPDATE orders SET data = ? WHERE id = ? AND data = ?')
+			.bind(JSON.stringify(order), order.id, row.data)
+			.run();
+		if (meta.changes) return order;
+	}
+	throw new HttpError(409, 'That order is being changed elsewhere. Try again.');
 }
 
 async function body<T>(req: Request): Promise<T> {
@@ -175,13 +183,14 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 		const { core } = await readCore(env);
 		const menu: PublicMenu = publicMenu(core);
 		const code = new URL(req.url).searchParams.get('code');
+		const secret = await guestSecret(env);
 		if (code) {
-			const secret = await guestSecret(env);
 			menu.ordering = secret
 				? await checkCode(secret, core, code)
 				: { ok: false, reason: 'Ordering from your phone is off. Order at the bar.' };
-			if (menu.ordering.ok) menu.keys = publicKeys(env);
 		}
+		if (secret && queueIsOpen(core)) menu.queue = true;
+		if (menu.queue || menu.ordering?.ok) menu.keys = publicKeys(env);
 		return json(env, menu);
 	}
 
@@ -219,8 +228,21 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 		return json(env, { place: await viewPlace(env, await placeOwned(req, env)) });
 	}
 
+	if (route === 'POST /api/guest/place/order') return json(env, { place: await placeOrder(req, env) }, 201);
+
+	if (route === 'POST /api/guest/place/order/cancel') {
+		const place = await placeOwned(req, env);
+		await dropUnpaid(env, place.id);
+		if (await openOrder(env, place.id)) {
+			throw new HttpError(409, 'The bar has already started on it. Ask at the bar if you need to change it.');
+		}
+		return json(env, { place: await viewPlace(env, place) });
+	}
+
 	if (route === 'POST /api/guest/place/leave') {
 		const { id } = await placeOwned(req, env);
+		await dropUnpaid(env, id);
+		if (await openOrder(env, id)) throw new HttpError(409, 'The bar is already making your drinks. Ask at the bar.');
 		await env.DB.batch([
 			env.DB.prepare("UPDATE places SET status = 'left' WHERE id = ? AND status IN ('waiting', 'called')").bind(id),
 			env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(id)
@@ -256,6 +278,7 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	if (route === 'POST /api/orders') {
 		const input = await body<OrderInput>(req);
 		const { core } = await readCore(env);
+		if (input.place) return json(env, { order: await orderForPlace(env, core, input) }, 201);
 		let order: Order;
 		try {
 			order = buildOrder(core, input, crypto.randomUUID(), new Date().toISOString());
@@ -285,13 +308,25 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	if (route === 'POST /api/orders/status') {
 		const { id, status, payment } = await body<{ id: string; status: OrderStatus; payment?: string }>(req);
 		if (!ORDER_STATUSES.includes(status)) throw new HttpError(400, 'Unknown order status.');
-		const order = await updateOrder(env, id, (o) => ({
-			...o,
-			// How a guest paid at the bar, recorded as their order goes to the bartender.
-			...(o.guest && o.payment !== 'open' && (payment === 'cash' || payment === 'digital') ? { payment } : {}),
-			status,
-			readyAt: status === 'waiting' || status === 'pending' ? undefined : (o.readyAt ?? new Date().toISOString())
-		}));
+		const order = await updateOrder(env, id, (o) => {
+			// The guest changed their mind just before the tap: what was paid for is not what this says.
+			if (o.voided && o.guest?.place) {
+				throw new HttpError(409, `Number ${o.guest.place.number} is changing their order. Check it again before they pay.`);
+			}
+			return {
+				...o,
+				// How a guest paid at the bar, recorded as their order goes to the bartender.
+				...(o.guest && o.payment !== 'open' && (payment === 'cash' || payment === 'digital') ? { payment } : {}),
+				status,
+				queuedAt: status === 'pending' ? undefined : (o.queuedAt ?? (o.status === 'pending' ? new Date().toISOString() : undefined)),
+				readyAt: status === 'waiting' || status === 'pending' ? undefined : (o.readyAt ?? new Date().toISOString())
+			};
+		});
+		if (order.guest?.place) {
+			const place = await followOrder(env, order.guest.place.id, status);
+			if (status === 'ready') ctx.waitUntil(wake(env, order.guest.place.id, new URL(req.url).origin));
+			return json(env, { order, place });
+		}
 		if (order.guest && (status === 'ready' || status === 'served')) {
 			ctx.waitUntil(alertGuest(env, order, new URL(req.url).origin));
 		}
@@ -317,10 +352,17 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	}
 
 	if (route === 'POST /api/places/add') {
-		const { name } = await body<{ name?: string }>(req);
+		const { name, first } = await body<{ name?: string; first?: boolean }>(req);
 		const event = activeEvent((await readCore(env)).core);
 		if (!event) throw new HttpError(400, 'No event is being poured right now.');
-		return json(env, { place: await insertPlace(env, event.id, cleanName(name)) }, 201);
+		const place = await insertPlace(env, event.id, cleanName(name));
+		// With nobody in front of them, they are served straight away.
+		const ahead = first
+			? await env.DB.prepare("SELECT 1 AS n FROM places WHERE event_id = ? AND status = 'waiting' AND number < ? LIMIT 1")
+					.bind(event.id, place.number)
+					.first()
+			: true;
+		return json(env, { place: ahead ? place : await movePlace(env, place.id, 'called', new URL(req.url).origin, ctx) }, 201);
 	}
 
 	if (route === 'POST /api/guest/codes') {
@@ -440,7 +482,7 @@ async function passesCheck(env: Env, answer: unknown, ip: string): Promise<boole
 }
 
 /** The checks every guest request passes first: the rate limits, a real code and a real phone. */
-async function admit(req: Request, env: Env, input: PlaceInput) {
+async function admit(req: Request, env: Env, input: PlaceInput, joining = false) {
 	const ip = req.headers.get('cf-connecting-ip') ?? '';
 	const now = Date.now();
 	const since = now - GUEST_LIMITS.windowMinutes * 60_000;
@@ -459,13 +501,17 @@ async function admit(req: Request, env: Env, input: PlaceInput) {
 	const { core } = await readCore(env);
 	const secret = await guestSecret(env);
 	if (!secret) throw new HttpError(503, 'Ordering from your phone is off. Order at the bar.');
-	const ordering = await checkCode(secret, core, input.code);
+	// The queue takes guests straight from the public menu, whatever code their phone still has.
+	const checked: Ordering = await checkCode(secret, core, input.code ?? '');
+	const walkUp = joining && !checked.ok && queueIsOpen(core);
+	const ordering: Ordering = walkUp ? { ok: true, table: '', holdMinutes: 0, queue: true } : checked;
 	if (!ordering.ok) throw new HttpError(403, ordering.reason);
 
 	const deviceId = String(input.device ?? '');
 	if (!/^[A-Za-z0-9_-]{16,64}$/.test(deviceId)) throw new HttpError(400, 'Reload the menu and try again.');
 	const device = await blind(env, 'device', deviceId);
-	const code = await blind(env, 'code', input.code);
+	// Counted apart from the printed code, so a flood from afar cannot shut out guests at the bar.
+	const code = await blind(env, 'code', walkUp ? 'public menu' : (input.code ?? ''));
 	if ((await recentHits(env, 'device', device, since)) >= GUEST_LIMITS.perDevice) throw tooMany('a few minutes');
 	const perCode = ordering.table ? GUEST_LIMITS.perCode : GUEST_LIMITS.perBarCode;
 	if ((await recentHits(env, 'code', code, since)) >= perCode) throw tooMany('a few minutes');
@@ -582,7 +628,7 @@ async function viewOf(env: Env, order: Order, known?: CoreState) {
 // ---------------------------------------------------------------------------------------
 // Places in the queue
 
-const PLACE_COLUMNS = 'id, event_id, number, at, status, called_at, name';
+const PLACE_COLUMNS = 'id, event_id, number, at, status, called_at, name, place_key IS NULL AS no_phone';
 
 interface PlaceRow {
 	id: string;
@@ -592,6 +638,7 @@ interface PlaceRow {
 	status: PlaceStatus;
 	called_at: string | null;
 	name: string | null;
+	no_phone: number;
 }
 
 const toPlace = (row: PlaceRow): Place => ({
@@ -601,7 +648,8 @@ const toPlace = (row: PlaceRow): Place => ({
 	at: row.at,
 	status: row.status,
 	...(row.called_at ? { calledAt: row.called_at } : {}),
-	...(row.name ? { name: row.name } : {})
+	...(row.name ? { name: row.name } : {}),
+	...(row.no_phone ? { noPhone: true } : {})
 });
 
 async function listPlaces(env: Env, eventId: string | null): Promise<Place[]> {
@@ -631,7 +679,7 @@ async function insertPlace(env: Env, eventId: string, name: string, keyed?: { ke
 
 async function holdPlace(req: Request, env: Env) {
 	const input = await body<PlaceInput>(req);
-	const { core, ordering, event, device, ip, count } = await admit(req, env, input);
+	const { core, ordering, event, device, ip, count } = await admit(req, env, input, true);
 	if (!ordering.queue) throw new HttpError(403, 'The bar is not keeping a queue right now.');
 	const key = b64url(crypto.getRandomValues(new Uint8Array(18)));
 	const hash = await keyHash(key);
@@ -683,7 +731,8 @@ async function viewPlace(env: Env, place: Place, known?: CoreState) {
 	)
 		.bind(place.eventId, place.number)
 		.first<{ n: number }>();
-	return placeView(place, row?.n ?? 0, core);
+	const order = place.status === 'called' ? await openOrder(env, place.id) : undefined;
+	return placeView(place, row?.n ?? 0, core, order);
 }
 
 /** Staff move a place along. The guest called hears about it, and so does whoever is nearly up. */
@@ -705,6 +754,8 @@ async function movePlace(env: Env, id: string, status: PlaceStatus, origin: stri
 	}
 	if (!row) throw new HttpError(409, `Number ${before.number} has left the queue.`);
 	const place = toPlace(row);
+	// Nobody came to pay for it.
+	if (status === 'skipped') await dropUnpaid(env, id);
 	if (before.status === 'waiting' && status === 'called') {
 		const near = await env.DB.prepare(
 			"SELECT id FROM places WHERE event_id = ? AND status = 'waiting' ORDER BY number LIMIT 1 OFFSET ?"
@@ -715,6 +766,118 @@ async function movePlace(env: Env, id: string, status: PlaceStatus, origin: stri
 	}
 	if (status === 'served') await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(id).run();
 	return place;
+}
+
+// ---------------------------------------------------------------------------------------
+// Orders from guests who have been called
+//
+// Their orders are named after the place, "<place id>-<n>", so sending one twice cannot make
+// two, and a place's orders are found by its id.
+
+async function placeOrders(env: Env, placeId: string): Promise<Order[]> {
+	const { results } = await env.DB.prepare("SELECT data FROM orders WHERE id > ?1 || '-' AND id < ?1 || '.'")
+		.bind(placeId)
+		.all<{ data: string }>();
+	return results.map((r) => JSON.parse(r.data));
+}
+
+const openOrder = async (env: Env, placeId: string) => orderFor(await placeOrders(env, placeId), placeId);
+
+/** Void whatever a place ordered and has not paid for. */
+async function dropUnpaid(env: Env, placeId: string) {
+	await env.DB.prepare(
+		`UPDATE orders SET data = json_set(data, '$.voided', json('true'))
+		WHERE id > ?1 || '-' AND id < ?1 || '.' AND json_extract(data, '$.status') = 'pending'`
+	)
+		.bind(placeId)
+		.run();
+}
+
+/** Save an order for a place, only while its guest is at the bar. False when one got in first. */
+async function savePlaceOrder(env: Env, order: Order, place: Place): Promise<boolean> {
+	const { meta } = await env.DB.prepare(
+		`INSERT OR IGNORE INTO orders (id, event_id, at, data)
+		SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM places WHERE id = ?5 AND status = 'called')`
+	)
+		.bind(order.id, order.eventId, order.at, JSON.stringify(order), place.id)
+		.run();
+	return meta.changes > 0;
+}
+
+const forPlace = (place: Place) => ({
+	table: '',
+	...(place.name ? { name: place.name } : {}),
+	place: { id: place.id, number: place.number }
+});
+
+/** A called guest sends their order. Until their turn comes, nobody can. */
+async function placeOrder(req: Request, env: Env) {
+	const place = await placeOwned(req.clone() as Request, env);
+	const { lines } = await body<PlaceOrderInput>(req);
+	const { core } = await readCore(env);
+	const before = await placeOrders(env, place.id);
+	const sent = orderFor(before, place.id);
+	// Sent again because the first answer got lost: it is already there.
+	if (sent) return viewPlace(env, place, core);
+	if (place.status === 'waiting') throw new HttpError(403, 'It is not your turn yet. We will tell you here.');
+	if (!placeView(place, 0, core).choose) throw new HttpError(409, 'Your turn has passed. Come and tell the bartender your number.');
+	if (before.length >= 20) throw new HttpError(429, 'That is a lot of changes. Order at the bar.');
+	let order: Order;
+	try {
+		order = buildGuestOrder(
+			core,
+			{ payment: activeEvent(core)?.openBar ? 'open' : 'cash', lines: Array.isArray(lines) ? lines : [] },
+			'',
+			`${place.id}-${before.length + 1}`,
+			new Date().toISOString()
+		);
+	} catch (err) {
+		throw new HttpError(400, err instanceof Error ? err.message : 'That order did not work.');
+	}
+	if (!(await savePlaceOrder(env, { ...order, guest: forPlace(place) }, place)) && !(await openOrder(env, place.id))) {
+		throw new HttpError(409, 'Your turn has passed. Come and tell the bartender your number.');
+	}
+	return viewPlace(env, place, core);
+}
+
+/** Staff take a called guest's order themselves, or correct the one the guest sent. It is paid for. */
+async function orderForPlace(env: Env, core: CoreState, input: OrderInput): Promise<Order> {
+	const place = await findPlace(env, String(input.place));
+	if (!place) throw new HttpError(404, 'That place no longer exists.');
+	const before = await placeOrders(env, place.id);
+	const sent = orderFor(before, place.id);
+	const now = new Date().toISOString();
+	let order: Order;
+	try {
+		order = buildOrder(core, { ...input, eventId: place.eventId }, sent?.id ?? `${place.id}-${before.length + 1}`, sent?.at ?? now);
+	} catch (err) {
+		throw new HttpError(400, err instanceof Error ? err.message : 'That order did not work.');
+	}
+	order = { ...order, queuedAt: now, guest: forPlace(place) };
+	const already = () => new HttpError(409, `Number ${place.number} already has an order. Check it before they pay.`);
+	if (sent) {
+		return updateOrder(env, sent.id, (o) => {
+			if (o.voided || o.status !== 'pending') throw already();
+			return order;
+		});
+	}
+	if (!(await savePlaceOrder(env, order, place))) {
+		if (await openOrder(env, place.id)) throw already();
+		throw new HttpError(409, `Number ${place.number} is not at the bar. Call them first.`);
+	}
+	return order;
+}
+
+/** A place is served along with its order, and comes back to the bar if the order does. */
+async function followOrder(env: Env, placeId: string, status: OrderStatus): Promise<Place | null> {
+	const [to, from] = status === 'served' ? ['served', 'called'] : ['called', 'served'];
+	try {
+		await env.DB.prepare('UPDATE places SET status = ? WHERE id = ? AND status = ?').bind(to, placeId, from).run();
+	} catch {
+		// They hold a new number by now. The order still moves.
+	}
+	if (status === 'served') await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(placeId).run();
+	return findPlace(env, placeId);
 }
 
 // ---------------------------------------------------------------------------------------

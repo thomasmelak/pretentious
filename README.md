@@ -81,15 +81,19 @@ build it with `VITE_API_URL` pointing at the Worker.
 
 On an event's menu page, "What guests can do with the code" chooses between ordering from
 the phone (below), only looking at the menu, and holding a place in the queue. With the
-queue on, a guest who scans the code gets a number, and their page says how many are ahead
-and when it is their turn. They choose and pay at the bar. The code is the same one, so
+queue on, a guest who scans the code, or just opens the menu from a link, can take a number,
+and their page says how many are ahead and when it is their turn. Once called, and not before, they
+pick their drinks on the same page and send them, then pay at the bar. The code is the same one, so
 switching between the two does not void printed codes.
 
 "Show code", at the top of every staff screen, fills a phone or tablet with the same code as
 the printed one, for guests to scan at the bar, and keeps that screen awake.
 
-Staff call the next number from the Bartender or Orders screen, then mark it Served or Not
-here. A guest without a phone can be given a number there too. A phone holds one place at a
+One person can run the bar from the Bartender screen. Call the next number, and the guest's order
+arrives on their card. Paid cash or Paid card sends it to be made, and "Handed over" finishes
+their place and calls the next guest in the same tap. Not here drops an unpaid order. The
+bartender can also take or change an order by hand, and "Guest without a phone" gives a number,
+or takes the order straight away when nobody is waiting. An order keeps the guest's queue number. A phone holds one place at a
 time, and asking again after a lost connection returns the same place. The queue is kept on
 the server, so closing the browser or a dead battery does not lose a place: scanning the code
 again on that phone goes back to it. If the phone stays dead, staff find the guest by number
@@ -137,7 +141,7 @@ look: its guidelines rule out effects, patterns and grounds other than the brand
 
 ## Shots
 
-Any drink on an event's menu can also be sold as a shot: tick "Also sell as a shot" under it
+Any drink on an event's menu can also be sold as a shot: open the drink and tick "Also sell as a shot"
 and set the size and price. The app works out the shot from the recipe, without the soda,
 tonic or other mixer, so it stays available when only the mixer has run out. Guests find shots under
 their own tab on the menu, staff see them in their own section, and pouring one uses a shot's worth of
