@@ -5,15 +5,17 @@
 	import { page } from '$app/state';
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
+	import DrinkSheet from '#lib/components/DrinkSheet.svelte';
 	import EventMark from '#lib/components/EventMark.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import PriceEdit from '#lib/components/PriceEdit.svelte';
 	import { money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
 	import { theme } from '#lib/theme.svelte.ts';
-	import { drinkCost, menuBudget, menuRows, missing, pourCost, SHOT_ML, SHOT_RANGE } from '#lib/shared/logic.ts';
+	import { drinkCost, menuBudget, menuRows, missing, pourCost } from '#lib/shared/logic.ts';
 	import { holdMinutes } from '#lib/shared/guest.ts';
-	import type { GuestMode } from '#lib/shared/types.ts';
+	import type { GuestMode, Recipe } from '#lib/shared/types.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	const event = $derived(bar.core.events.find((e) => e.id === page.params.id));
@@ -22,13 +24,6 @@
 	const shotRows = $derived(new Map(rows.filter((r) => r.shotOf).map((r) => [r.shotOf, r])));
 	const shots = $derived(new Map(event?.items.flatMap((i) => (i.shot ? [[i.recipeId, i.shot] as const] : []))));
 
-	/** A new shot copies the last one set up here; the first is a standard pour at half the price. */
-	function startShot(recipeId: string, price: number) {
-		if (!event) return;
-		const last = [...shots.values()].at(-1);
-		const shot = last ? { ...last } : { ml: SHOT_ML, price: Math.round(price / 2) };
-		bar.dispatch({ type: 'menu.shot', eventId: event.id, recipeId, shot });
-	}
 	const live = $derived(event?.id === bar.core.activeEventId);
 	const cur = $derived(bar.core.currency);
 	const plan = $derived(event?.expect ?? 100);
@@ -47,7 +42,7 @@
 			id: 'queue',
 			label: 'Hold a place in the queue',
 			about:
-				'Guests scan the code and get a number. Their phone says how many are ahead and when it is their turn. They choose and pay at the bar. No sign-up.',
+				'Guests scan the code, or open the menu from a link, and get a number. Their phone says how many are ahead and when it is their turn. They choose and pay at the bar. No sign-up.',
 			done: 'Guests can hold a place in the queue with the code.'
 		},
 		{
@@ -130,6 +125,20 @@
 	});
 	const makeable = $derived(candidates.filter((c) => c.missing.length === 0));
 
+	let find = $state('');
+	const shownCandidates = $derived.by(() => {
+		const q = find.trim().toLowerCase();
+		return q
+			? candidates.filter((c) => `${c.recipe.name} ${contents(c.recipe)}`.toLowerCase().includes(q))
+			: candidates;
+	});
+
+	// The drink whose popup is open.
+	let openDrink = $state<string | null>(null);
+	const opened = $derived(bar.recipes.find((r) => r.id === openDrink));
+
+	/** What is in it, in a line: "Gin, Campari, Sweet vermouth". */
+	const contents = (recipe: Recipe) => names(recipe.ingredients.map((i) => i.id));
 	const names = (ids: string[]) => ids.map((id) => bar.names.get(id) ?? id).join(', ');
 
 	function rename(e: SubmitEvent) {
@@ -378,21 +387,27 @@
 						in:slide={{ duration: calm(300) }}
 						out:fade={{ duration: calm(150) }}
 					>
-						<GlassIcon glass={row.recipe.glass} color={row.recipe.color} />
-						<div class="what">
-							<h3>{row.recipe.name}</h3>
-							{#if row.available}
-								<span class="badge ok">Available</span>
-							{:else}
-								<span class="badge out">Hidden · needs {names(row.missing)}</span>
-							{/if}
-							{#if c.cost > 0}
-								{@const share = event.openBar ? null : pourCost(c.cost, row.price)}
-								<span class="pour {band(share)}" title={c.unpriced.length ? `Not counting ${c.unpriced.join(', ')}` : undefined}>
-									Costs {money(c.cost, cur, 2)}{c.unpriced.length ? '+' : ''}{share !== null ? ` · ${pct(share)} of the price` : ''}
-								</span>
-							{/if}
-						</div>
+						<button class="open" aria-haspopup="dialog" onclick={() => (openDrink = row.recipe.id)}>
+							<GlassIcon glass={row.recipe.glass} color={row.recipe.color} size={40} />
+							<span class="what">
+								<b class="drink">{row.recipe.name}</b>
+								<span class="in">{contents(row.recipe)}</span>
+								{#if !row.available}
+									<span class="badge out">Hidden · needs {names(row.missing)}</span>
+								{/if}
+								{#if c.cost > 0}
+									{@const share = event.openBar ? null : pourCost(c.cost, row.price)}
+									<span class="pour {band(share)}" title={c.unpriced.length ? `Not counting ${c.unpriced.join(', ')}` : undefined}>
+										Costs {money(c.cost, cur, 2)}{c.unpriced.length ? '+' : ''}{share !== null ? ` · ${pct(share)} of the price` : ''}
+									</span>
+								{/if}
+								{#if shot}
+									<span class="with-shot">
+										<Icon name="shot" size={16} /> Shot {shot.ml} ml{event.openBar ? '' : ` · ${money(shot.price, cur)}`}{!row.available && shotRows.get(row.recipe.id)?.available ? ' · still available' : ''}
+									</span>
+								{/if}
+							</span>
+						</button>
 						<PriceEdit
 							value={row.price}
 							currency={bar.core.currency}
@@ -405,62 +420,14 @@
 						/>
 						<!-- Out of the tab order, so Tab runs down the prices. Shift+Delete while editing a price removes it. -->
 						<button
-							class="btn small quiet"
+							class="act"
 							tabindex="-1"
 							aria-label={`Remove ${row.recipe.name} from the menu`}
 							onclick={() =>
 								bar.dispatch({ type: 'menu.remove', eventId: event.id, recipeId: row.recipe.id })}
 						>
-							Remove
+							<Icon name="trash" size={19} />
 						</button>
-						<div class="shot">
-							<label class="check">
-								<input
-									type="checkbox"
-									checked={Boolean(shot)}
-									onchange={(e) =>
-										e.currentTarget.checked
-											? startShot(row.recipe.id, row.price)
-											: bar.dispatch({ type: 'menu.shot', eventId: event.id, recipeId: row.recipe.id, shot: null })}
-								/>
-								Also sell as a shot
-							</label>
-							{#if shot}
-								{@const shotRow = shotRows.get(row.recipe.id)}
-								<label class="size">
-									<input
-										type="number"
-										min={SHOT_RANGE[0]}
-										max={SHOT_RANGE[1]}
-										value={shot.ml}
-										aria-label={`Size of the ${row.recipe.name} shot in ml`}
-										onchange={(e) => {
-											const field = e.currentTarget;
-											if (!field.reportValidity() || !field.value) return void (field.value = String(shot.ml));
-											bar.dispatch({
-												type: 'menu.shot',
-												eventId: event.id,
-												recipeId: row.recipe.id,
-												shot: { ...shot, ml: Math.round(Number(field.value)) }
-											});
-										}}
-									/>
-									ml
-								</label>
-								<PriceEdit
-									value={shot.price}
-									currency={cur}
-									name={`${row.recipe.name} shot`}
-									group="event-menu"
-									compact
-									onsave={(price) =>
-										bar.dispatch({ type: 'menu.shot', eventId: event.id, recipeId: row.recipe.id, shot: { ...shot, price } })}
-								/>
-								{#if !row.available && shotRow?.available}
-									<span class="badge ok">Shot still available</span>
-								{/if}
-							{/if}
-						</div>
 					</li>
 				{/each}
 			</ul>
@@ -564,30 +531,37 @@
 			<h2>Add drinks</h2>
 			{#if makeable.length}
 				<button class="btn small" onclick={addAll}>
-					Add all {makeable.length} I can make
+					<Icon name="plus" size={16} /> Add all {makeable.length} ready
 				</button>
 			{/if}
 		</div>
+		<div class="search">
+			<Icon name="search" />
+			<input type="search" bind:value={find} aria-label="Search drinks to add" placeholder="Search by drink or ingredient" />
+		</div>
 		<ul class="list">
-			{#each candidates as c (c.recipe.id)}
+			{#each shownCandidates as c (c.recipe.id)}
 				<li
 					class:off={c.missing.length > 0}
 					animate:flip={{ duration: calm(300) }}
 					in:slide={{ duration: calm(300) }}
 					out:fade={{ duration: calm(150) }}
 				>
-					<GlassIcon glass={c.recipe.glass} color={c.recipe.color} />
-					<div class="what">
-						<h3>{c.recipe.name}</h3>
-						{#if c.missing.length === 0}
-							<span class="badge ok">Ready to pour</span>
-						{:else}
-							<span class="badge out">Needs {names(c.missing)}</span>
-						{/if}
-					</div>
+					<button class="open" aria-haspopup="dialog" onclick={() => (openDrink = c.recipe.id)}>
+						<GlassIcon glass={c.recipe.glass} color={c.recipe.color} size={40} />
+						<span class="what">
+							<b class="drink">{c.recipe.name}</b>
+							<span class="in">{contents(c.recipe)}</span>
+							{#if c.missing.length === 0}
+								<span class="badge ok">Ready to pour</span>
+							{:else}
+								<span class="badge out">Needs {names(c.missing)}</span>
+							{/if}
+						</span>
+					</button>
 					<span class="price">{money(c.recipe.price, bar.core.currency)}</span>
 					<button
-						class="btn small"
+						class="act add"
 						aria-label={`Add ${c.recipe.name} to the menu`}
 						onclick={() =>
 							bar.dispatch({
@@ -596,12 +570,18 @@
 								items: [{ recipeId: c.recipe.id, price: c.recipe.price }]
 							})}
 					>
-						Add
+						<Icon name="plus" />
 					</button>
 				</li>
+			{:else}
+				<li class="none">{find.trim() ? 'No drink matches. Try another name or ingredient.' : 'Every drink is on the menu.'}</li>
 			{/each}
 		</ul>
 	</section>
+
+	{#if opened}
+		<DrinkSheet {event} recipe={opened} onclose={() => (openDrink = null)} />
+	{/if}
 {:else}
 	<p class="empty" style="margin-top:32px">
 		That event no longer exists. <a href="#/bar/events">Back to events</a>
@@ -867,7 +847,7 @@
 	}
 	.list li {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto auto;
+		grid-template-columns: minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 12px 16px;
 		padding: 12px 8px;
@@ -885,32 +865,79 @@
 		color: var(--gilt);
 		font-weight: 600;
 	}
-	.shot {
-		grid-column: 2 / -1;
-		display: flex;
-		flex-wrap: wrap;
+	.open {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
-		gap: 8px 18px;
-		font-size: 15px;
+		gap: 14px;
+		padding: 0;
+		font: inherit;
+		text-align: left;
+		color: inherit;
+		background: none;
+		border: 0;
+		cursor: pointer;
 	}
-	.shot label {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		gap: 8px;
-		margin: 0;
-		text-transform: none;
-		letter-spacing: normal;
-		font-size: 15px;
+	.drink {
+		font-family: var(--f-display);
+		font-size: 24px;
 		font-weight: 400;
+		line-height: 1.2;
+		color: var(--heading);
 	}
-	.shot input[type='checkbox'] {
-		width: 18px;
-		height: 18px;
+	.in,
+	.with-shot {
+		font-size: 15px;
+		line-height: 1.35;
+		color: var(--muted);
 	}
-	.shot .size input {
-		width: 76px;
-		padding: 6px 8px;
+	.with-shot {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		font-size: 13px;
+	}
+	.act {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		color: var(--muted);
+		background: none;
+		border: 1px solid var(--line);
+		cursor: pointer;
+	}
+	.act:hover {
+		color: var(--gilt);
+		border-color: var(--gilt);
+	}
+	.act.add {
+		color: var(--gilt);
+		border-color: var(--gilt);
+	}
+	.search {
+		position: relative;
+		margin-bottom: 8px;
+		color: var(--muted);
+	}
+	.search > :global(svg) {
+		position: absolute;
+		left: 12px;
+		top: 12px;
+	}
+	.search input {
+		width: 100%;
+		padding-left: 42px;
+	}
+	.list .none {
+		display: block;
+		color: var(--muted);
+	}
+	.section-head .btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.what {
 		display: grid;
@@ -920,7 +947,7 @@
 	.what .badge {
 		white-space: normal;
 	}
-	.off h3 {
+	.off .drink {
 		color: var(--muted);
 	}
 	.page-head a {
@@ -1032,14 +1059,16 @@
 		color: var(--muted);
 	}
 	@media (max-width: 520px) {
+		/* The price sits over its button, so names and ingredients get the width. */
 		.list li {
-			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 4px 10px;
 		}
-		.what {
-			grid-column: 2 / -1;
+		.open {
+			grid-row: 1 / 3;
 		}
-		.list li > :nth-child(3) {
-			grid-column: 2;
+		.list li > :not(.open) {
+			justify-self: end;
 		}
 	}
 </style>

@@ -14,6 +14,7 @@ import {
 	GUEST_LIMITS,
 	guestView,
 	holdMinutes,
+	queueIsOpen,
 	signCode
 } from '../src/lib/shared/guest.ts';
 import { activeEvent, buildOrder, emptyCore, publicMenu } from '../src/lib/shared/logic.ts';
@@ -29,6 +30,7 @@ import type {
 	Order,
 	OrderInput,
 	OrderStatus,
+	Ordering,
 	Place,
 	PlaceInput,
 	PlaceStatus,
@@ -175,13 +177,14 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 		const { core } = await readCore(env);
 		const menu: PublicMenu = publicMenu(core);
 		const code = new URL(req.url).searchParams.get('code');
+		const secret = await guestSecret(env);
 		if (code) {
-			const secret = await guestSecret(env);
 			menu.ordering = secret
 				? await checkCode(secret, core, code)
 				: { ok: false, reason: 'Ordering from your phone is off. Order at the bar.' };
-			if (menu.ordering.ok) menu.keys = publicKeys(env);
 		}
+		if (secret && queueIsOpen(core)) menu.queue = true;
+		if (menu.queue || menu.ordering?.ok) menu.keys = publicKeys(env);
 		return json(env, menu);
 	}
 
@@ -440,7 +443,7 @@ async function passesCheck(env: Env, answer: unknown, ip: string): Promise<boole
 }
 
 /** The checks every guest request passes first: the rate limits, a real code and a real phone. */
-async function admit(req: Request, env: Env, input: PlaceInput) {
+async function admit(req: Request, env: Env, input: PlaceInput, joining = false) {
 	const ip = req.headers.get('cf-connecting-ip') ?? '';
 	const now = Date.now();
 	const since = now - GUEST_LIMITS.windowMinutes * 60_000;
@@ -459,13 +462,17 @@ async function admit(req: Request, env: Env, input: PlaceInput) {
 	const { core } = await readCore(env);
 	const secret = await guestSecret(env);
 	if (!secret) throw new HttpError(503, 'Ordering from your phone is off. Order at the bar.');
-	const ordering = await checkCode(secret, core, input.code);
+	// The queue takes guests straight from the public menu, whatever code their phone still has.
+	const checked: Ordering = await checkCode(secret, core, input.code ?? '');
+	const walkUp = joining && !checked.ok && queueIsOpen(core);
+	const ordering: Ordering = walkUp ? { ok: true, table: '', holdMinutes: 0, queue: true } : checked;
 	if (!ordering.ok) throw new HttpError(403, ordering.reason);
 
 	const deviceId = String(input.device ?? '');
 	if (!/^[A-Za-z0-9_-]{16,64}$/.test(deviceId)) throw new HttpError(400, 'Reload the menu and try again.');
 	const device = await blind(env, 'device', deviceId);
-	const code = await blind(env, 'code', input.code);
+	// Counted apart from the printed code, so a flood from afar cannot shut out guests at the bar.
+	const code = await blind(env, 'code', walkUp ? 'public menu' : (input.code ?? ''));
 	if ((await recentHits(env, 'device', device, since)) >= GUEST_LIMITS.perDevice) throw tooMany('a few minutes');
 	const perCode = ordering.table ? GUEST_LIMITS.perCode : GUEST_LIMITS.perBarCode;
 	if ((await recentHits(env, 'code', code, since)) >= perCode) throw tooMany('a few minutes');
@@ -631,7 +638,7 @@ async function insertPlace(env: Env, eventId: string, name: string, keyed?: { ke
 
 async function holdPlace(req: Request, env: Env) {
 	const input = await body<PlaceInput>(req);
-	const { core, ordering, event, device, ip, count } = await admit(req, env, input);
+	const { core, ordering, event, device, ip, count } = await admit(req, env, input, true);
 	if (!ordering.queue) throw new HttpError(403, 'The bar is not keeping a queue right now.');
 	const key = b64url(crypto.getRandomValues(new Uint8Array(18)));
 	const hash = await keyHash(key);

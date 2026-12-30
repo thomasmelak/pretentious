@@ -86,7 +86,11 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 			const unit = op.unit === 'each' ? 'each' : 'ml';
 			const full = amount(op.full);
 			if (!full) throw new Error('Say how much a full restock holds.');
-			s.levels = { ...s.levels, [id]: { unit, full, left: Math.min(amount(op.left), full) } };
+			const size = unit === 'ml' && op.size !== undefined ? amount(op.size) : 0;
+			s.levels = {
+				...s.levels,
+				[id]: { unit, full, left: Math.min(amount(op.left), full), ...(size ? { size } : {}) }
+			};
 			break;
 		}
 		case 'cost.set': {

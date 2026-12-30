@@ -7,8 +7,8 @@
 	import { isHeld, placeText } from '#lib/shared/places.ts';
 	import type { PlaceView } from '#lib/shared/types.ts';
 
-	/** On the guest menu, after scanning the code: take a number, or see the one you hold. */
-	let { checkKey, open }: { checkKey?: string; /** The code scanned lets guests take a number. */ open: boolean } = $props();
+	/** On the guest menu: take a number, or see the one you hold. */
+	let { checkKey, open }: { checkKey?: string; /** Guests can take a number now. */ open: boolean } = $props();
 
 	// What this phone last heard, until the bar answers.
 	let place = $state<PlaceView | null>(guest.place?.view ?? null);
@@ -52,13 +52,13 @@
 
 	async function hold(e: SubmitEvent) {
 		e.preventDefault();
-		if (!guest.code || sending) return;
+		if (sending) return;
 		const website = new FormData(e.currentTarget as HTMLFormElement).get('website');
 		sending = true;
 		error = '';
 		try {
 			const res = await api.holdPlace({
-				code: guest.code,
+				...(guest.code ? { code: guest.code } : {}),
 				name,
 				device: guest.device,
 				...(checkAnswer ? { check: checkAnswer } : {}),
@@ -92,7 +92,7 @@
 		<label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off" /></label>
 		<div bind:this={checkBox}></div>
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
-		<button class="btn primary" disabled={sending}>{sending ? 'Getting your number' : 'Get my number'}</button>
+		<button class="btn primary" disabled={sending}>{sending ? 'Getting your number' : 'Hold my place in the queue'}</button>
 	</form>
 {/if}
 

@@ -13,6 +13,7 @@
 	import Peacock from '#lib/components/Peacock.svelte';
 	import Rose from '#lib/components/Rose.svelte';
 	import ProfileIcon from '#lib/components/ProfileIcon.svelte';
+	import ShareMenu from '#lib/components/ShareMenu.svelte';
 	import StrengthMeter from '#lib/components/StrengthMeter.svelte';
 	import { eventDate, money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
@@ -93,7 +94,7 @@
 	let resetCheck: (() => void) | undefined;
 
 	const ordering = $derived(menu?.ordering);
-	const canQueue = $derived(Boolean(ordering?.ok && ordering.queue));
+	const canQueue = $derived(Boolean(menu?.queue));
 	const canOrder = $derived(Boolean(ordering?.ok && !ordering.queue));
 	const table = $derived(ordering?.ok ? ordering.table : '');
 	const roundLines = $derived(
@@ -375,9 +376,10 @@
 				<p class="ordering">
 					{table ? `Ordering for ${table}.` : 'Order here, collect at the bar.'} Tap + to add a drink.
 				</p>
-			{:else if ordering && !ordering.ok}
+			{:else if ordering && !ordering.ok && !canQueue}
 				<p class="ordering off">{ordering.reason}</p>
 			{/if}
+			<ShareMenu name={menu.event.name} />
 		</header>
 
 		{#if canQueue || guest.resume}<HoldPlace open={canQueue} checkKey={menu.keys?.check} />{/if}
