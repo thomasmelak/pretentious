@@ -4,16 +4,30 @@
 	import { slide } from 'svelte/transition';
 	import { bar } from '#lib/bar.svelte.ts';
 	import { placeLink } from '#lib/guest.svelte.ts';
+	import PlaceOrder from '#lib/components/PlaceOrder.svelte';
+	import { money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
 	import { NAME_MAX } from '#lib/shared/guest.ts';
-	import { placesIn } from '#lib/shared/places.ts';
-	import type { Place, PlaceStatus } from '#lib/shared/types.ts';
+	import { roundsText } from '#lib/shared/logic.ts';
+	import { orderFor, placesIn } from '#lib/shared/places.ts';
+	import type { Order, Payment, Place, PlaceStatus } from '#lib/shared/types.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
-	/** Guests holding a place in the queue: call the next one, then serve or skip them. */
+	/**
+	 * Guests holding a place in the queue. Call the next one, and they order from their phone
+	 * (or the bartender takes it here). One tap says they paid and sends it to be made. Handing
+	 * the drinks over, on the Bartender screen, finishes their place too.
+	 */
 	const event = $derived(bar.active);
 	const waiting = $derived(event ? placesIn(bar.places, event.id, 'waiting') : []);
-	const called = $derived(event ? placesIn(bar.places, event.id, 'called') : []);
+	const called = $derived(
+		event ? placesIn(bar.places, event.id, 'called').map((place) => ({ place, order: orderFor(bar.orders, place.id) })) : []
+	);
+	// Paid ones have moved on to the bartender's list, so they do not need a card here.
+	const making = $derived(called.filter((c) => c.order?.status === 'waiting'));
+	const atBar = $derived(called.filter((c) => c.order?.status !== 'waiting'));
+	/** Called this long ago with nothing ordered: probably not coming. */
+	const LATE_MINUTES = 5;
 	let find = $state('');
 	const wanted = $derived(find.trim().toLowerCase());
 	/** A guest looked up by number or name; otherwise the last few dealt with, in case of a slip. */
@@ -47,6 +61,11 @@
 		const m = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
 		return m < 1 ? 'just now' : `${m} min`;
 	};
+	const late = (p: Place) => now - new Date(p.calledAt ?? p.at).getTime() > LATE_MINUTES * 60_000;
+	const since = (p: Place) => {
+		const m = minutes(p.calledAt ?? p.at);
+		return m === 'just now' ? 'called just now' : `called ${m} ago`;
+	};
 	const label = (p: Place) => (p.name ? `${p.number} · ${p.name}` : `${p.number}`);
 
 	async function move(p: Place, status: PlaceStatus) {
@@ -54,6 +73,38 @@
 		busy = true;
 		await bar.setPlace(p, status);
 		busy = false;
+	}
+
+	// An order can land while the bartender is further down the page, on a recipe.
+	let seen: Set<string> | null = null;
+	$effect(() => {
+		const sent = atBar.filter((c) => c.order?.status === 'pending');
+		for (const { place, order } of sent) {
+			if (seen && order && !seen.has(order.id)) toasts.push(`Number ${place.number} has ordered: ${roundsText(order)}.`, 'ok', 6000);
+		}
+		seen = new Set([...(seen ?? []), ...sent.map((c) => c.order!.id)]);
+	});
+
+	/** The guest whose order the bartender is typing in. */
+	let taking = $state<{ place: Place; order?: Order } | null>(null);
+
+	async function paid(p: Place, order: Order, payment?: Payment) {
+		if (busy) return;
+		busy = true;
+		if (await bar.accept(order, payment)) toasts.push(`Number ${p.number} is ready to make.`, 'ok');
+		else if (bar.error) toasts.push(bar.error, 'out', 8000);
+		busy = false;
+	}
+
+	/** Someone who walks up without a phone. With nobody waiting, take their order straight away. */
+	async function noPhone() {
+		if (busy) return;
+		busy = true;
+		const place = await bar.addPlace('', true);
+		busy = false;
+		if (!place) return;
+		if (place.status === 'called') taking = { place };
+		else toasts.push(`Tell them they are number ${place.number}.`, 'ok', 8000);
 	}
 
 	const STATE: Record<PlaceStatus, string> = {
@@ -103,19 +154,49 @@
 			<span class="muted">{waiting.length} waiting</span>
 		</div>
 
-		{#each called as p (p.id)}
-			<div class="called" transition:slide={{ duration: calm(200) }}>
+		{#each atBar as { place: p, order } (p.id)}
+			<div class="called" class:pay={order} transition:slide={{ duration: calm(200) }}>
 				<b class="num">{p.number}</b>
 				<div class="what">
-					<span class="eyebrow">At the bar now</span>
-					<p>{p.name ?? 'No name'} <span class="muted">· called {minutes(p.calledAt ?? p.at)}{minutes(p.calledAt ?? p.at) === 'just now' ? '' : ' ago'}</span></p>
+					<span class="eyebrow" class:late={!order && late(p)}>{p.name ? `${p.name} · ` : ''}{since(p)}</span>
+					{#if order}
+						<p class="drinks">{roundsText(order)}</p>
+						{#if order.status === 'ready'}<p class="muted">Made. Waiting for them to collect.</p>{/if}
+					{:else if event?.queueOnly}
+						<p>{p.noPhone ? 'No phone. Take their order here.' : 'Choosing on their phone.'}</p>
+					{:else}
+						<p>At the bar now.</p>
+					{/if}
 				</div>
-				<div class="row">
-					<button class="btn small primary" disabled={busy} aria-label={`Number ${p.number} served`} onclick={() => move(p, 'served')}>Served</button>
-					<button class="btn small quiet" disabled={busy} aria-label={`Number ${p.number} is not here`} onclick={() => move(p, 'skipped')}>Not here</button>
+				{#if order && order.payment !== 'open' && order.status === 'pending'}<b class="total">{money(order.total, bar.core.currency)}</b>{/if}
+				<div class="acts">
+					{#if order?.status === 'pending'}
+						{#if order.payment === 'open'}
+							<button class="btn primary big" disabled={busy} aria-label={`Make the order for number ${p.number}`} onclick={() => paid(p, order)}>Here, make it</button>
+						{:else}
+							<button class="btn primary big" disabled={busy} aria-label={`Number ${p.number} paid cash`} onclick={() => paid(p, order, 'cash')}>Paid cash</button>
+							<button class="btn primary big" disabled={busy} aria-label={`Number ${p.number} paid by card`} onclick={() => paid(p, order, 'digital')}>Paid card</button>
+						{/if}
+						<button class="btn small quiet" disabled={busy} aria-label={`Change the order for number ${p.number}`} onclick={() => (taking = { place: p, order })}>Change</button>
+						<button class="btn small quiet" disabled={busy} aria-label={`Number ${p.number} is not here`} onclick={() => move(p, 'skipped')}>Not here</button>
+					{:else if order}
+						<button class="btn primary big wide" disabled={busy} aria-label={`Number ${p.number} has their drinks`} onclick={() => bar.setStatus(order, 'served')}>Handed over</button>
+					{:else}
+						{#if event?.queueOnly}
+							<button class="btn big" class:primary={p.noPhone} disabled={busy} aria-label={`Take the order for number ${p.number}`} onclick={() => (taking = { place: p })}>Take order</button>
+							<button class="btn quiet big" disabled={busy} aria-label={`Number ${p.number} is not here`} onclick={() => move(p, 'skipped')}>Not here</button>
+						{:else}
+							<button class="btn primary big" disabled={busy} aria-label={`Number ${p.number} served`} onclick={() => move(p, 'served')}>Served</button>
+							<button class="btn quiet big" disabled={busy} aria-label={`Number ${p.number} is not here`} onclick={() => move(p, 'skipped')}>Not here</button>
+						{/if}
+					{/if}
 				</div>
 			</div>
 		{/each}
+
+		{#if making.length}
+			<p class="muted">Paid, to make: {#each making as { place: p }, i (p.id)}{i ? ', ' : ''}<b class="paid">{p.number}</b>{/each}</p>
+		{/if}
 
 		{#if waiting.length}
 			<button class="btn primary next" disabled={busy} onclick={() => move(waiting[0], 'called')}>
@@ -135,6 +216,10 @@
 			{/if}
 		{:else}
 			<p class="muted">Nobody is waiting. Guests appear here when they take a number.</p>
+		{/if}
+
+		{#if event?.queueOnly}
+			<button class="btn quiet" disabled={busy} onclick={noPhone}>Guest without a phone</button>
 		{/if}
 
 		<details>
@@ -170,6 +255,10 @@
 			</form>
 		</details>
 	</section>
+{/if}
+
+{#if taking}
+	<PlaceOrder place={taking.place} order={taking.order} onclose={() => (taking = null)} />
 {/if}
 
 <dialog bind:this={moveDialog} class="move" aria-label="Move to another phone" onclose={() => (moving = null)}>
@@ -215,8 +304,42 @@
 		padding: 12px 16px;
 		border: 1px solid var(--available);
 	}
+	/* Waiting on the bartender: money to take, or drinks to hand over. */
+	.called.pay {
+		border-width: 2px;
+		border-color: var(--gilt);
+		background: color-mix(in srgb, var(--gilt) 10%, transparent);
+	}
 	.what {
 		flex: 1 1 160px;
+	}
+	.drinks {
+		font-size: 20px;
+		line-height: 1.3;
+	}
+	.late {
+		color: var(--out);
+	}
+	.total {
+		font-size: 28px;
+		color: var(--gilt);
+		white-space: nowrap;
+	}
+	.paid {
+		color: var(--gilt);
+	}
+	.acts {
+		flex: 1 1 100%;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 8px;
+	}
+	.big {
+		min-height: 60px;
+		font-size: 16px;
+	}
+	.wide {
+		grid-column: 1 / -1;
 	}
 	.num {
 		font-family: var(--f-display);

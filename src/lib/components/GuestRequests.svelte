@@ -16,7 +16,8 @@
 	const event = $derived(bar.active);
 	const pending = $derived(event ? queue(bar.orders, event.id, 'pending') : []);
 	const numbers = $derived(orderNumbers(bar.orders));
-	const toPay = $derived(pending.filter(paysFirst));
+	// Guests called from the queue pay on their card there.
+	const toPay = $derived(pending.filter((o) => paysFirst(o) && !o.guest?.place));
 	const toAccept = $derived(pending.filter((o) => !paysFirst(o)));
 	let now = $state(Date.now());
 	let busy = $state<string[]>([]);

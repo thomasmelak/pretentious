@@ -122,7 +122,7 @@ class Bar {
 	async placeOrder(input: OrderInput): Promise<boolean> {
 		try {
 			const { order } = await api.order(this.#pin, input);
-			this.orders = [order, ...this.orders];
+			this.orders = [order, ...this.orders.filter((o) => o.id !== order.id)];
 			this.error = '';
 			return true;
 		} catch (err) {
@@ -145,7 +145,12 @@ class Bar {
 		const at = new Date().toISOString();
 		this.orders = this.orders.map((o) =>
 			o.id === order.id
-				? { ...o, status, readyAt: status === 'waiting' ? undefined : (o.readyAt ?? at) }
+				? {
+						...o,
+						status,
+						queuedAt: status === 'pending' ? undefined : o.queuedAt ?? (o.status === 'pending' ? at : undefined),
+						readyAt: status === 'waiting' ? undefined : (o.readyAt ?? at)
+					}
 				: o
 		);
 		this.#pending++;
@@ -153,6 +158,8 @@ class Bar {
 			const res = await api.orderStatus(this.#pin, order.id, status, payment);
 			this.#pending--;
 			this.orders = this.orders.map((o) => (o.id === order.id ? res.order : o));
+			const { place } = res;
+			if (place) this.places = this.places.map((p) => (p.id === place.id ? place : p));
 			return true;
 		} catch (err) {
 			this.#pending--;
@@ -198,10 +205,10 @@ class Bar {
 	}
 
 	/** Give a number to a guest who has no phone with them. */
-	async addPlace(name: string): Promise<Place | null> {
+	async addPlace(name: string, first = false): Promise<Place | null> {
 		this.#pending++;
 		try {
-			const { place } = await api.placeAdd(this.#pin, name);
+			const { place } = await api.placeAdd(this.#pin, name, first);
 			this.#pending--;
 			this.places = [...this.places, place];
 			this.error = '';

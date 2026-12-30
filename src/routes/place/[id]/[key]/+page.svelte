@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { fade } from 'svelte/transition';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.ts';
 	import { alertsSupported, chime, enableAlerts, guest, needsHomeScreen, notifyHere, placeLink } from '#lib/guest.svelte.ts';
+	import { money } from '#lib/format.ts';
 	import EventMark from '#lib/components/EventMark.svelte';
 	import { calm } from '#lib/motion.ts';
 	import { isHeld, NEARLY, placeAlert, placeText } from '#lib/shared/places.ts';
@@ -31,6 +33,9 @@
 	const held = $derived(Boolean(place && isHeld(place) && !place.over));
 	const nearly = $derived(held && place!.status === 'waiting' && place!.ahead <= NEARLY);
 	const called = $derived(held && place!.status === 'called');
+	/** Called too late to come, but the bartender may yet call them back. */
+	const passed = $derived(Boolean(place?.status === 'skipped' && !place.over));
+	const order = $derived(held ? place!.order : undefined);
 
 	$effect(() => {
 		if (place) theme.use(place.theme);
@@ -78,7 +83,7 @@
 		};
 		const run = async () => {
 			clearTimeout(timer);
-			if (!place || held || missing) await load();
+			if (!place || held || passed || missing) await load();
 			next();
 		};
 		const onVisible = () => document.visibilityState === 'visible' && load();
@@ -93,6 +98,26 @@
 
 	async function turnOnAlerts() {
 		alerts = await enableAlerts(id, key, pushKey, api.placePush);
+	}
+
+	let changing = $state(false);
+
+	/** Take the order back while it is not paid for, and carry on from the same drinks on the menu. */
+	async function change() {
+		if (changing || !order) return;
+		const { lines } = order;
+		changing = true;
+		try {
+			place = (await api.placeOrderCancel(id, key)).place;
+			guest.rememberPlace(place, key);
+			guest.keepRound(place.event, Object.fromEntries(lines.map((l) => [l.recipeId, l.qty])));
+			goto('#/');
+		} catch (err) {
+			toasts.push(err instanceof Error ? err.message : 'That did not work.', 'out');
+			load();
+		} finally {
+			changing = false;
+		}
 	}
 
 	async function leave() {
@@ -129,6 +154,19 @@
 			<p class="muted" role="status">No signal, so this may be out of date. Your place is safe, even if this phone dies.</p>
 		{/if}
 
+		{#if order}
+			<section class="order" aria-label="Your order">
+				<ul>
+					{#each order.lines as l (l.recipeId)}
+						<li><span>{l.qty} × {l.name}</span>{#if order.payment !== 'open'}<span>{money(l.price * l.qty, order.currency)}</span>{/if}</li>
+					{/each}
+				</ul>
+				{#if order.payment !== 'open'}
+					<p class="due"><span class="eyebrow">{order.status === 'pending' ? 'To pay at the bar' : 'Paid'}</span><b>{money(order.total, order.currency)}</b></p>
+				{/if}
+			</section>
+		{/if}
+
 		{#if held && !called}
 			<section class="alerts">
 				{#if alerts === 'on'}
@@ -150,8 +188,14 @@
 		{/if}
 
 		<p class="row actions">
-			<a class="btn" href="#/">{held ? 'Look at the menu' : place.over || !guest.code ? 'Back to the menu' : 'Take a new number'}</a>
-			{#if held && !offline}<button class="btn quiet" onclick={leave} disabled={leaving}>Leave the queue</button>{/if}
+			{#if place.choose}
+				<a class="btn primary choose" href="#/">Choose your drinks</a>
+			{:else if order?.status === 'pending'}
+				<button class="btn" onclick={change} disabled={changing || offline}>Change my order</button>
+			{:else if !order}
+				<a class="btn" href="#/">{held ? 'Look at the menu' : place.over || !guest.code ? 'Back to the menu' : 'Take a new number'}</a>
+			{/if}
+			{#if held && !offline && (!order || order.status === 'pending')}<button class="btn quiet" onclick={leave} disabled={leaving}>Leave the queue</button>{/if}
 		</p>
 	{:else if missing}
 		<h1>No such place</h1>
@@ -197,6 +241,33 @@
 	}
 	.done .number {
 		color: var(--muted);
+	}
+	.choose {
+		width: 100%;
+		min-height: 60px;
+		font-size: 18px;
+	}
+	.order {
+		text-align: left;
+		border-block: 1px solid var(--line);
+		padding-block: 12px;
+	}
+	.order ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.order li,
+	.due {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 16px;
+		padding-block: 6px;
+	}
+	.due b {
+		font-size: 24px;
+		color: var(--gilt);
 	}
 	.headline {
 		font-size: 22px;
