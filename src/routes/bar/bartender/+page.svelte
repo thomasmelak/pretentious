@@ -354,7 +354,7 @@
 		</div>
 	{:else}
 		<div class="idle empty">
-			<DrinkIllustration glass="Coupe" color={theme.id === 'rosebar' ? '#E30A0A' : '#E2B988'} garnish="" size={140} />
+			<DrinkIllustration glass="Coupe" color={theme.current.brand === 'rosebar' ? '#E30A0A' : '#E2B988'} garnish="" size={140} />
 			<p>All caught up. Polish a glass.</p>
 			{#if lastReady}
 				<button class="btn small quiet" disabled={busy} onclick={undo}>

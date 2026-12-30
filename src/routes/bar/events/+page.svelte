@@ -7,7 +7,7 @@
 	import { eventDate, money, newId } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
 	import { menuRows, totals } from '#lib/shared/logic.ts';
-	import type { BarEvent } from '#lib/shared/types.ts';
+	import type { BarEvent, ThemeId } from '#lib/shared/types.ts';
 	import { THEMES } from '#lib/theme.svelte.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
@@ -35,11 +35,16 @@
 		})
 	);
 
-	const rosebar = $derived(bar.core.theme === 'rosebar');
+	const look = $derived<ThemeId>(bar.core.theme ?? 'peacock');
+	const LOOKS: { id: ThemeId; ground: string; ink: string }[] = [
+		{ id: 'peacock', ground: '#2C331C', ink: '#E2B988' },
+		{ id: 'rosebar', ground: '#111010', ink: '#FFFFFF' },
+		{ id: 'rosebar-light', ground: '#FAF7F5', ink: '#141212' }
+	];
 
-	async function setLook(on: boolean) {
-		const ok = await bar.dispatch({ type: 'theme.set', theme: on ? 'rosebar' : 'peacock' });
-		if (ok) toasts.push(on ? `${THEMES.rosebar.label} look is on, for guests too.` : 'Back to The Pretentious Peacock.', 'ok');
+	async function setLook(id: ThemeId) {
+		const ok = await bar.dispatch({ type: 'theme.set', theme: id });
+		if (ok) toasts.push(id === 'peacock' ? 'Back to The Pretentious Peacock.' : `${THEMES[id].label} is on, for guests too.`, 'ok');
 	}
 
 	async function create(e: SubmitEvent) {
@@ -160,21 +165,20 @@
 		<h2>Look</h2>
 		<p class="muted">
 			Dress the guest menu and these screens in a client's brand for a demo. Guests' phones
-			follow within about 15 seconds. Switch it off to go back to the Peacock.
+			follow within about 15 seconds. Pick the Peacock to go back.
 		</p>
-		<label class="switch">
-			<input
-				type="checkbox"
-				role="switch"
-				checked={rosebar}
-				onchange={(e) => setLook(e.currentTarget.checked)}
-			/>
-			<span class="track" aria-hidden="true"><span class="knob"></span></span>
-			<span class="which">
-				<img src={THEMES.rosebar.mark} alt="" width="28" height="28" />
-				{THEMES.rosebar.label}
-			</span>
-		</label>
+		<div class="looks" role="radiogroup" aria-label="Look">
+			{#each LOOKS as l (l.id)}
+				<label class="look-pick" class:on={look === l.id}>
+					<input type="radio" name="look" checked={look === l.id} onchange={() => setLook(l.id)} />
+					<span class="swatch" style:background={l.ground} style:color={l.ink} aria-hidden="true">
+						<img src={THEMES[l.id].mark} alt="" width="30" height="30" />
+						<span>Aa</span>
+					</span>
+					<span>{THEMES[l.id].label}</span>
+				</label>
+			{/each}
+		</div>
 	</div>
 </section>
 
@@ -224,7 +228,7 @@
 	}
 	.qr {
 		width: 180px;
-		background: var(--vellum);
+		background: var(--paper);
 		padding: 6px;
 	}
 	.qr :global(svg) {
@@ -235,66 +239,49 @@
 	.settings a {
 		overflow-wrap: anywhere;
 	}
-	.switch {
-		display: flex;
-		align-items: center;
-		gap: 14px;
+	.looks {
+		display: grid;
+		gap: 8px;
 		margin-top: 6px;
+	}
+	.look-pick {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		gap: 12px;
+		padding: 8px 12px 8px 8px;
+		border: 1px solid var(--line);
 		cursor: pointer;
 		text-transform: none;
 		letter-spacing: normal;
-		font-size: 17px;
+		font-size: 16px;
 		font-weight: 600;
 		color: var(--vellum);
+		transition: border-color 200ms, box-shadow 200ms;
 	}
-	.switch input {
+	.look-pick.on {
+		border-color: var(--gilt);
+		box-shadow: 0 0 0 1px var(--gilt);
+	}
+	.look-pick input {
 		position: absolute;
 		opacity: 0;
 		width: 1px;
 		height: 1px;
 		min-height: 0;
 	}
-	.track {
-		flex: none;
-		position: relative;
-		width: 52px;
-		height: 30px;
-		border-radius: 15px;
-		border: 1px solid var(--line);
-		background: var(--olive-deep);
-		transition: background 200ms, border-color 200ms;
-	}
-	.knob {
-		position: absolute;
-		top: 3px;
-		left: 3px;
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
-		background: var(--muted);
-		transition: transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1), background 200ms;
-	}
-	.switch input:checked + .track {
-		background: var(--gilt-fill);
-		border-color: var(--gilt-fill);
-	}
-	.switch input:checked + .track .knob {
-		transform: translateX(22px);
-		background: var(--on-gilt);
-	}
-	.switch input:focus-visible + .track {
+	.look-pick:has(input:focus-visible) {
 		outline: 2px solid var(--peacock);
 		outline-offset: 2px;
 	}
-	.which {
+	.swatch {
+		flex: none;
 		display: inline-flex;
 		align-items: center;
-		gap: 10px;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.track,
-		.knob {
-			transition: none;
-		}
+		gap: 6px;
+		padding: 6px 10px 6px 6px;
+		border: 1px solid rgb(128 128 128 / 0.3);
+		font-family: Georgia, serif;
+		font-size: 18px;
 	}
 </style>

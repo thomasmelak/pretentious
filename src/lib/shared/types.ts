@@ -215,7 +215,7 @@ export interface GuestOrderView {
 }
 
 /** The looks a bar can wear. `peacock` is the house look; the others are demos. */
-export const THEME_IDS = ['peacock', 'rosebar'] as const;
+export const THEME_IDS = ['peacock', 'rosebar', 'rosebar-light'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 /** Whether the code a guest scanned lets them order right now. */

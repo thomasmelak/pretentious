@@ -23,13 +23,25 @@
 	--placeholder: #8d8f7b;
 	--display-weight: 400;
 	--display-case: none;
+	/* Light surfaces that must stay light, like QR codes and printed table cards. */
+	--paper: var(--vellum);
+	--on-paper: var(--ink);
 	color-scheme: dark;
 }
 
 /*
- * Rosebar, Addis Ababa: a demo look, switched on in Settings. Black ground, the rose's red for
- * actions, white serif headings like the wordmark. Only tokens change; every screen follows.
+ * Rosebar, Addis Ababa: demo looks, picked in Settings. The rose's red for actions and serif
+ * headings like the wordmark, on black (dark) or on white (light). Only tokens change.
  */
+:root[data-theme^='rosebar'] {
+	--gilt-fill: #e30a0a;
+	--on-gilt: #ffffff;
+	--pimento: #e30a0a;
+	--f-display: 'Playfair Display', 'Didot', 'Bodoni 72', Georgia, serif;
+	--f-sans: 'Source Sans 3', 'Helvetica Neue', Arial, sans-serif;
+	--f-serif: 'Playfair Display', Georgia, serif;
+	--display-weight: 600;
+}
 :root[data-theme='rosebar'] {
 	--olive: #111010;
 	--olive-deep: #0a0909;
@@ -37,19 +49,32 @@
 	--line: #3b3232;
 	--gilt: #f0393b;
 	--gilt-deep: #8c0b0b;
-	--gilt-fill: #e30a0a;
-	--on-gilt: #ffffff;
 	--vellum: #f7f3f0;
 	--ink: #141212;
 	--muted: #bdb5b2;
-	--pimento: #e30a0a;
 	--peacock: #f3b6b2;
 	--placeholder: #8a8280;
 	--heading: #ffffff;
-	--f-display: 'Playfair Display', 'Didot', 'Bodoni 72', Georgia, serif;
-	--f-sans: 'Source Sans 3', 'Helvetica Neue', Arial, sans-serif;
-	--f-serif: 'Playfair Display', Georgia, serif;
-	--display-weight: 600;
+}
+/* The same look reversed: white ground, black type, the same red. */
+:root[data-theme='rosebar-light'] {
+	--olive: #faf7f5;
+	--olive-deep: #f1ece9;
+	--olive-raised: #ffffff;
+	--line: #e0d6d2;
+	--gilt: #c8090a;
+	--gilt-deep: #8c0b0b;
+	--vellum: #141212;
+	--ink: #faf7f5;
+	--muted: #5f5755;
+	--peacock: #b3262a;
+	--placeholder: #8f8784;
+	--heading: #141212;
+	--paper: #ffffff;
+	--on-paper: #141212;
+	--available: #4f7a1f;
+	--out: #b2492a;
+	color-scheme: light;
 }
 
 *,

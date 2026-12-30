@@ -547,8 +547,8 @@
 		justify-items: center;
 		gap: 4px;
 		padding: 12px;
-		background: var(--vellum);
-		color: var(--ink);
+		background: var(--paper);
+		color: var(--on-paper);
 		text-align: center;
 		break-inside: avoid;
 	}
