@@ -37,6 +37,15 @@
 		<circle cx="15.5" cy="9.5" r="2.5" />
 		<circle cx="9.5" cy="6" r="1.5" />
 		<circle cx="17" cy="17" r="1.3" />
+	{:else if profile === 'fruity'}
+		<!-- Two cherries. -->
+		<circle cx="7.5" cy="17" r="3.8" />
+		<circle cx="16.8" cy="15.2" r="3.8" />
+		<path d="M8 13.2C8.6 9 11 5.5 15 3.5M16.5 11.4c-.2-3-.7-5.4-1.5-7.900" />
+	{:else if profile === 'herbal'}
+		<!-- A leaf. -->
+		<path d="M4.5 19.5C4 10 9.5 4.5 19.5 4.5c0 10-5.5 15.5-15 15z" />
+		<path d="M4.5 19.5L14 10M9 15v-4M9 15h4" />
 	{:else}
 		<!-- A coffee bean. -->
 		<ellipse cx="12" cy="12" rx="6.5" ry="9" transform="rotate(30 12 12)" />

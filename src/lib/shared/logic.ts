@@ -105,6 +105,19 @@ export function shotOf(recipe: Recipe, ml: number, ingredients: Map<string, Ingr
 	};
 }
 
+/** A recipe served in a shot glass is a shot in its own right, not a drink to shrink into one. */
+export const isShot = (recipe: Pick<Recipe, 'glass'>): boolean => recipe.glass === 'Shot';
+
+/** What a recipe pours, in whole millilitres. */
+function volumeOf(recipe: Recipe, ingredients: Map<string, Ingredient>): number {
+	let ml = 0;
+	for (const i of recipe.ingredients) {
+		const use = i.optional ? null : usage(i.amount, ingredients.get(i.id)?.category);
+		if (use?.unit === 'ml') ml += use.n;
+	}
+	return Math.round(ml);
+}
+
 /** The recipe behind a line of an order or a menu: a drink, or the shot of one. */
 export function findRecipe(core: CoreState, id: string): Recipe | undefined {
 	const recipes = allRecipes(core);
@@ -148,8 +161,9 @@ export interface MenuRow {
 	price: number;
 	missing: string[];
 	available: boolean;
-	/** On a shot's row: the id and name of the drink it is a shot of, and its size. */
+	/** On the shot of a drink: that drink's id. A shot with its own recipe has none. */
 	shotOf?: string;
+	/** On any shot: the name it goes by among the shots, and its size. */
 	shot?: { of: string; ml: number };
 }
 
@@ -164,7 +178,12 @@ export function menuRows(core: CoreState, event: BarEvent): MenuRow[] {
 		const recipe = byId.get(item.recipeId);
 		if (!recipe) continue;
 		const m = missing(recipe, stock);
-		rows.push({ recipe, price: item.price, missing: m, available: m.length === 0 });
+		const row = { recipe, price: item.price, missing: m, available: m.length === 0 };
+		if (isShot(recipe)) {
+			shots.push({ ...row, shot: { of: recipe.name, ml: volumeOf(recipe, ingredients) || SHOT_ML } });
+			continue;
+		}
+		rows.push(row);
 		if (!item.shot) continue;
 		const shot = shotOf(recipe, item.shot.ml, ingredients);
 		const n = missing(shot, stock);

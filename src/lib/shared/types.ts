@@ -13,7 +13,7 @@ export type Category =
 export type Family = 'gin' | 'whiskey' | 'rum' | 'agave' | 'vodka' | 'brandy';
 
 /** Flavour profiles, matching the website's "Pick a mood". */
-export type Profile = 'stirred' | 'sour' | 'bitter' | 'long' | 'rich';
+export type Profile = 'stirred' | 'sour' | 'bitter' | 'long' | 'rich' | 'fruity' | 'herbal';
 
 export interface Ingredient {
 	id: string;
