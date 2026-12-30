@@ -5,6 +5,7 @@
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
+	import GuestQueue from '#lib/components/GuestQueue.svelte';
 	import GuestRequests from '#lib/components/GuestRequests.svelte';
 	import { paysFirst, whoFor } from '#lib/shared/guest.ts';
 	import { clock, money } from '#lib/format.ts';
@@ -94,6 +95,7 @@
 </div>
 
 {#if event}
+	<GuestQueue />
 	<GuestRequests />
 	{#if ready.length}
 		<section class="pickup" aria-label="Ready for pickup" aria-live="polite">

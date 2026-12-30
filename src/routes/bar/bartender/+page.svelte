@@ -5,6 +5,7 @@
 	import { bar } from '#lib/bar.svelte.ts';
 	import DrinkIllustration from '#lib/components/DrinkIllustration.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
+	import GuestQueue from '#lib/components/GuestQueue.svelte';
 	import GuestRequests from '#lib/components/GuestRequests.svelte';
 	import { whoFor } from '#lib/shared/guest.ts';
 	import { calm } from '#lib/motion.ts';
@@ -175,6 +176,7 @@
 </div>
 
 {#if event}
+	<GuestQueue />
 	<GuestRequests />
 	{#if warnings.length}
 		<section class="low" aria-label="Running low" aria-live="polite">

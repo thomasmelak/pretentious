@@ -119,7 +119,12 @@ export async function checkCode(secret: string, core: CoreState, code: string): 
 	if ((event.codeVersion ?? 0) !== read.version) {
 		return { ok: false, reason: 'This code has been retired. Ask for a fresh one.' };
 	}
-	return { ok: true, table: cleanTable(read.table), holdMinutes: holdMinutes(event) };
+	return {
+		ok: true,
+		table: cleanTable(read.table),
+		holdMinutes: holdMinutes(event),
+		...(event.queueOnly ? { queue: true as const } : {})
+	};
 }
 
 function same(a: string, b: string): boolean {

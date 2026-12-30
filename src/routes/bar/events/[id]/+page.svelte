@@ -11,6 +11,7 @@
 	import { calm } from '#lib/motion.ts';
 	import { drinkCost, menuBudget, menuRows, missing, pourCost, SHOT_ML, SHOT_RANGE } from '#lib/shared/logic.ts';
 	import { holdMinutes } from '#lib/shared/guest.ts';
+	import type { GuestMode } from '#lib/shared/types.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	const event = $derived(bar.core.events.find((e) => e.id === page.params.id));
@@ -31,6 +32,34 @@
 	const plan = $derived(event?.expect ?? 100);
 	const budget = $derived(event ? menuBudget(bar.core, event, plan) : null);
 	const margin = $derived(budget ? budget.takings - budget.buySpend : 0);
+
+	const mode = $derived<GuestMode>(!event?.guestOrders ? 'off' : event.queueOnly ? 'queue' : 'order');
+	const MODES: { id: GuestMode; label: string; about: string; done: string }[] = [
+		{
+			id: 'off',
+			label: 'Only look at the menu',
+			about: 'No code needed. Guests see the menu and order at the bar.',
+			done: 'The menu is browse-only.'
+		},
+		{
+			id: 'queue',
+			label: 'Hold a place in the queue',
+			about:
+				'Guests scan the code and get a number. Their phone says how many are ahead and when it is their turn. They choose and pay at the bar. No sign-up.',
+			done: 'Guests can hold a place in the queue with the code.'
+		},
+		{
+			id: 'order',
+			label: 'Order from their phones',
+			about:
+				'Guests scan the code, pick drinks and send them. They get an order number and see on their phone when it is ready. No sign-up.',
+			done: 'Guests can order from their phones with the code.'
+		}
+	];
+
+	async function setMode(m: (typeof MODES)[number]) {
+		if (event && (await bar.dispatch({ type: 'event.guestMode', id: event.id, mode: m.id }))) toasts.push(m.done, 'ok');
+	}
 
 	// Table codes: the QR codes guests scan to order from their own phones.
 	// Empty means one code for the whole bar: guests collect their drinks there.
@@ -55,7 +84,7 @@
 		if (!event || making) return;
 		making = true;
 		try {
-			const signed = await bar.tableCodes(event.id, tableLabels(tablesText));
+			const signed = await bar.tableCodes(event.id, mode === 'queue' ? [] : tableLabels(tablesText));
 			const base = `${location.origin}${location.pathname}#/table/`;
 			codes = signed.map(({ table, code }) => {
 				const qr = qrcode(0, 'M');
@@ -72,7 +101,7 @@
 
 	async function retireCodes() {
 		if (!event) return;
-		if (!confirm('Retire every table code printed for this event? Guests will need the new ones to order.')) return;
+		if (!confirm('Retire every table code printed for this event? Guests will need the new ones.')) return;
 		if (await bar.dispatch({ type: 'event.retireCodes', id: event.id })) {
 			codes = [];
 			toasts.push('Old codes retired. Make and print fresh ones.', 'ok');
@@ -174,81 +203,82 @@
 	</label>
 
 	<section class="guest-ordering">
-		<label class="card open-bar" class:on={event.guestOrders}>
-			<input
-				type="checkbox"
-				checked={Boolean(event.guestOrders)}
-				onchange={(e) => {
-					const on = e.currentTarget.checked;
-					bar.dispatch({ type: 'event.guestOrders', id: event.id, on });
-					toasts.push(on ? 'Guests can order from their phones with the ordering code.' : 'Guest ordering is off. The menu is browse-only.', 'ok');
-				}}
-			/>
-			<span>
-				<b>Guests order from their phones</b>
-				<span class="muted">
-					Guests scan the ordering code, pick drinks and send them. No sign-up. They get an order
-					number and see on their phone when it is ready. Without the code the menu stays browse-only.
-				</span>
-			</span>
-		</label>
+		<fieldset class="card modes">
+			<legend>What guests can do with the code</legend>
+			{#each MODES as m (m.id)}
+				<label class:on={mode === m.id}>
+					<input type="radio" name="guest-mode" value={m.id} checked={mode === m.id} onchange={() => setMode(m)} />
+					<span><b>{m.label}</b> <span class="muted">{m.about}</span></span>
+				</label>
+			{/each}
+		</fieldset>
 
 		{#if event.guestOrders}
 			<div transition:slide={{ duration: calm(250) }}>
-				<label class="card open-bar" class:on={!event.autoAccept}>
-					<input
-						type="checkbox"
-						checked={!event.autoAccept}
-						onchange={(e) => bar.dispatch({ type: 'event.autoAccept', id: event.id, on: !e.currentTarget.checked })}
-					/>
-					<span>
-						<b>Accept table orders first</b>
-						<span class="muted">
-							Orders from table codes wait on the Bartender and Orders screens for someone to tap
-							Accept or Decline. Turn this off to send them straight into the queue.
-						</span>
-					</span>
-				</label>
-
-				<form
-					class="card hold"
-					onsubmit={(e) => {
-						e.preventDefault();
-						const minutes = Number(new FormData(e.currentTarget).get('minutes'));
-						bar.dispatch({ type: 'event.holdMinutes', id: event.id, minutes }).then(
-							(ok) => ok && toasts.push(`Unpaid orders are held for ${minutes} minutes.`, 'ok')
-						);
-					}}
-				>
-					<span>
-						<b>Collected at the bar: made once paid</b>
-						<span class="muted">
-							An order from the bar-wide code holds the guest's place, but the bartender only makes
-							it when they come to the bar and pay. If nobody comes in time it expires as a no-show,
-							and that phone cannot order again at this event.
-						</span>
-					</span>
-					<label class="minutes">
-						Hold unpaid orders for
-						<span class="row">
-							<input name="minutes" type="number" min="5" max="240" step="5" value={holdMinutes(event)} required />
-							minutes
-							<button class="btn small">Save</button>
+				{#if mode === 'order'}
+					<label class="card open-bar" class:on={!event.autoAccept}>
+						<input
+							type="checkbox"
+							checked={!event.autoAccept}
+							onchange={(e) => bar.dispatch({ type: 'event.autoAccept', id: event.id, on: !e.currentTarget.checked })}
+						/>
+						<span>
+							<b>Accept table orders first</b>
+							<span class="muted">
+								Orders from table codes wait on the Bartender and Orders screens for someone to tap
+								Accept or Decline. Turn this off to send them straight into the queue.
+							</span>
 						</span>
 					</label>
-				</form>
+
+					<form
+						class="card hold"
+						onsubmit={(e) => {
+							e.preventDefault();
+							const minutes = Number(new FormData(e.currentTarget).get('minutes'));
+							bar.dispatch({ type: 'event.holdMinutes', id: event.id, minutes }).then(
+								(ok) => ok && toasts.push(`Unpaid orders are held for ${minutes} minutes.`, 'ok')
+							);
+						}}
+					>
+						<span>
+							<b>Collected at the bar: made once paid</b>
+							<span class="muted">
+								An order from the bar-wide code holds the guest's place, but the bartender only makes
+								it when they come to the bar and pay. If nobody comes in time it expires as a no-show,
+								and that phone cannot order again at this event.
+							</span>
+						</span>
+						<label class="minutes">
+							Hold unpaid orders for
+							<span class="row">
+								<input name="minutes" type="number" min="5" max="240" step="5" value={holdMinutes(event)} required />
+								minutes
+								<button class="btn small">Save</button>
+							</span>
+						</label>
+					</form>
+				{/if}
 
 				<div class="card codes-card">
-					<h2>Ordering codes</h2>
-					<p class="muted">
-						Leave this empty for one code for the whole bar: put it up at the bar and around the
-						event, and guests collect their drinks at the bar by order number. With tables, type
-						numbers, ranges like 1-12, or names, separated by commas, for one code each and
-						drinks brought to the table. Codes work only for {event.name}, only while it is live.
-					</p>
+					<h2>{mode === 'queue' ? 'The queue code' : 'Ordering codes'}</h2>
+					{#if mode === 'queue'}
+						<p class="muted">
+							One code for the whole bar: put it up at the bar and around the event. Call guests from
+							the Bartender screen. The code works only for {event.name}, only while it is live. It is
+							the same code whether guests queue or order, so one already printed keeps working.
+						</p>
+					{:else}
+						<p class="muted">
+							Leave this empty for one code for the whole bar: put it up at the bar and around the
+							event, and guests collect their drinks at the bar by order number. With tables, type
+							numbers, ranges like 1-12, or names, separated by commas, for one code each and
+							drinks brought to the table. Codes work only for {event.name}, only while it is live.
+						</p>
+					{/if}
 					<div class="row">
-						<input bind:value={tablesText} aria-label="Tables (optional)" placeholder="Optional: 1-12, Patio" />
-						<button class="btn primary" onclick={makeCodes} disabled={making}>Make codes</button>
+						{#if mode === 'order'}<input bind:value={tablesText} aria-label="Tables (optional)" placeholder="Optional: 1-12, Patio" />{/if}
+						<button class="btn primary" onclick={makeCodes} disabled={making}>{mode === 'queue' ? 'Make the code' : 'Make codes'}</button>
 						{#if codes.length}<button class="btn" onclick={() => print()}>Print</button>{/if}
 					</div>
 					{#if codes.length}
@@ -256,8 +286,13 @@
 							{#each codes as c (c.url)}
 								<li>
 									<div class="qr">{@html c.svg}</div>
-									<b>{c.table || 'Order from your phone'}</b>
-									<span>{c.table ? 'Scan to order' : 'Scan, order, collect at the bar'}</span>
+									{#if mode === 'queue'}
+										<b>Hold your place</b>
+										<span>Scan for a number. We call you when it is your turn.</span>
+									{:else}
+										<b>{c.table || 'Order from your phone'}</b>
+										<span>{c.table ? 'Scan to order' : 'Scan, order, collect at the bar'}</span>
+									{/if}
 								</li>
 							{/each}
 						</ul>
@@ -515,6 +550,43 @@
 {/if}
 
 <style>
+	.modes {
+		margin: 0;
+		display: grid;
+		gap: 14px;
+	}
+	.modes legend {
+		float: left;
+		padding: 0;
+		font-family: var(--f-display);
+		font-size: 24px;
+		color: var(--heading);
+	}
+	.modes label {
+		clear: both;
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 12px;
+		align-items: start;
+		cursor: pointer;
+		font-size: inherit;
+		font-weight: 400;
+		letter-spacing: normal;
+		text-transform: none;
+		color: inherit;
+	}
+	.modes input {
+		width: 20px;
+		height: 20px;
+		margin: 1px 0 0;
+		accent-color: var(--gilt);
+	}
+	.modes b {
+		display: block;
+	}
+	.modes .on b {
+		color: var(--gilt);
+	}
 	.open-bar {
 		flex-direction: row;
 		align-items: flex-start;

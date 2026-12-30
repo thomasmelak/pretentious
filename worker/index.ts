@@ -9,6 +9,7 @@ import {
 	b64url,
 	buildGuestOrder,
 	checkCode,
+	cleanName,
 	cleanTable,
 	GUEST_LIMITS,
 	guestView,
@@ -16,6 +17,7 @@ import {
 	signCode
 } from '../src/lib/shared/guest.ts';
 import { activeEvent, buildOrder, emptyCore, publicMenu } from '../src/lib/shared/logic.ts';
+import { NEARLY, PLACE_STATUSES, placeView } from '../src/lib/shared/places.ts';
 import { applyOp } from '../src/lib/shared/reducer.ts';
 import { ORDER_STATUSES } from '../src/lib/shared/types.ts';
 import type {
@@ -25,6 +27,9 @@ import type {
 	Order,
 	OrderInput,
 	OrderStatus,
+	Place,
+	PlaceInput,
+	PlaceStatus,
 	PublicMenu
 } from '../src/lib/shared/types.ts';
 import { pushEndpointAllowed, sendPush, type VapidKeys } from './push.ts';
@@ -119,7 +124,9 @@ async function writeOp(env: Env, op: Op): Promise<CoreState> {
 			if (op.type === 'event.delete') {
 				await env.DB.batch([
 					env.DB.prepare('DELETE FROM push_subs WHERE order_id IN (SELECT id FROM orders WHERE event_id = ?)').bind(op.id),
-					env.DB.prepare('DELETE FROM orders WHERE event_id = ?').bind(op.id)
+					env.DB.prepare('DELETE FROM orders WHERE event_id = ?').bind(op.id),
+					env.DB.prepare('DELETE FROM push_subs WHERE order_id IN (SELECT id FROM places WHERE event_id = ?)').bind(op.id),
+					env.DB.prepare('DELETE FROM places WHERE event_id = ?').bind(op.id)
 				]);
 			}
 			return next;
@@ -194,15 +201,28 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 
 	if (route === 'POST /api/guest/order/push') {
 		const { endpoint } = await body<{ endpoint?: string }>(req.clone());
-		const order = await guestOwned(req, env);
-		if (!pushEndpointAllowed(endpoint)) throw new HttpError(400, 'Alerts are not available on this browser.');
-		const { n } = (await env.DB.prepare('SELECT count(*) AS n FROM push_subs WHERE order_id = ?')
-			.bind(order.id)
-			.first<{ n: number }>()) ?? { n: 0 };
-		if (n >= 3) throw new HttpError(429, 'Alerts are already on for this order.');
-		await env.DB.prepare('INSERT OR IGNORE INTO push_subs (order_id, endpoint) VALUES (?, ?)')
-			.bind(order.id, endpoint)
-			.run();
+		await subscribe(env, (await guestOwned(req, env)).id, endpoint);
+		return json(env, { ok: true });
+	}
+
+	if (route === 'POST /api/guest/places') return json(env, await holdPlace(req, env), 201);
+
+	if (route === 'POST /api/guest/place') {
+		return json(env, { place: await viewPlace(env, await placeOwned(req, env)) });
+	}
+
+	if (route === 'POST /api/guest/place/leave') {
+		const { id } = await placeOwned(req, env);
+		await env.DB.batch([
+			env.DB.prepare("UPDATE places SET status = 'left' WHERE id = ? AND status IN ('waiting', 'called')").bind(id),
+			env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(id)
+		]);
+		return json(env, { place: await viewPlace(env, (await findPlace(env, id))!) });
+	}
+
+	if (route === 'POST /api/guest/place/push') {
+		const { endpoint } = await body<{ endpoint?: string }>(req.clone());
+		await subscribe(env, (await placeOwned(req, env)).id, endpoint);
 		return json(env, { ok: true });
 	}
 
@@ -213,7 +233,7 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	if (route === 'GET /api/state') {
 		await expireUnpaid(env);
 		const [{ core }, orders] = await Promise.all([readCore(env), listOrders(env)]);
-		return json(env, { core, orders });
+		return json(env, { core, orders, places: await listPlaces(env, core.activeEventId) });
 	}
 
 	if (route === 'POST /api/ops') {
@@ -265,6 +285,19 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 			ctx.waitUntil(alertGuest(env, order, new URL(req.url).origin));
 		}
 		return json(env, { order });
+	}
+
+	if (route === 'POST /api/places/status') {
+		const { id, status } = await body<{ id: string; status: PlaceStatus }>(req);
+		if (!PLACE_STATUSES.includes(status) || status === 'left') throw new HttpError(400, 'Unknown queue status.');
+		return json(env, { place: await movePlace(env, String(id), status, new URL(req.url).origin, ctx) });
+	}
+
+	if (route === 'POST /api/places/add') {
+		const { name } = await body<{ name?: string }>(req);
+		const event = activeEvent((await readCore(env)).core);
+		if (!event) throw new HttpError(400, 'No event is being poured right now.');
+		return json(env, { place: await insertPlace(env, event.id, cleanName(name)) }, 201);
 	}
 
 	if (route === 'POST /api/guest/codes') {
@@ -333,8 +366,8 @@ async function passesCheck(env: Env, answer: unknown, ip: string): Promise<boole
 	}
 }
 
-async function guestOrder(req: Request, env: Env) {
-	const input = await body<GuestOrderInput>(req);
+/** The checks every guest request passes first: the rate limits, a real code and a real phone. */
+async function admit(req: Request, env: Env, input: PlaceInput) {
 	const ip = req.headers.get('cf-connecting-ip') ?? '';
 	const now = Date.now();
 	const since = now - GUEST_LIMITS.windowMinutes * 60_000;
@@ -364,7 +397,22 @@ async function guestOrder(req: Request, env: Env) {
 	const perCode = ordering.table ? GUEST_LIMITS.perCode : GUEST_LIMITS.perBarCode;
 	if ((await recentHits(env, 'code', code, since)) >= perCode) throw tooMany('a few minutes');
 
-	const event = activeEvent(core)!;
+	/** Count this one against the phone and the code, once it has gone through. */
+	const count = env.DB.prepare('INSERT INTO guest_hits (kind, who, at) VALUES (?, ?, ?), (?, ?, ?)').bind(
+		'device',
+		device,
+		now,
+		'code',
+		code,
+		now
+	);
+	return { core, ordering, event: activeEvent(core)!, device, ip, now, count };
+}
+
+async function guestOrder(req: Request, env: Env) {
+	const input = await body<GuestOrderInput>(req);
+	const { core, ordering, event, device, ip, now, count } = await admit(req, env, input);
+	if (ordering.queue) throw new HttpError(403, 'Hold your place in the queue, and order at the bar when it is your turn.');
 	await expireUnpaid(env, core);
 	const noShow = await env.DB.prepare(
 		"SELECT 1 AS n FROM orders WHERE device = ? AND event_id = ? AND json_extract(data, '$.expired') = 1 LIMIT 1"
@@ -412,14 +460,7 @@ async function guestOrder(req: Request, env: Env) {
 			await keyHash(key),
 			device
 		),
-		env.DB.prepare('INSERT INTO guest_hits (kind, who, at) VALUES (?, ?, ?), (?, ?, ?)').bind(
-			'device',
-			device,
-			now,
-			'code',
-			code,
-			now
-		)
+		count
 	]);
 	return { order: await viewOf(env, order, core), key };
 }
@@ -465,27 +506,182 @@ async function viewOf(env: Env, order: Order, known?: CoreState) {
 	return guestView(order, results.map((r) => JSON.parse(r.data)), core);
 }
 
-/** Wake the guest's phone. Its service worker then asks what happened and says so. */
-async function alertGuest(env: Env, order: Order, origin: string) {
-	const done = order.voided || order.status === 'served';
+// ---------------------------------------------------------------------------------------
+// Places in the queue
+
+const PLACE_COLUMNS = 'id, event_id, number, at, status, called_at, name';
+
+interface PlaceRow {
+	id: string;
+	event_id: string;
+	number: number;
+	at: string;
+	status: PlaceStatus;
+	called_at: string | null;
+	name: string | null;
+}
+
+const toPlace = (row: PlaceRow): Place => ({
+	id: row.id,
+	eventId: row.event_id,
+	number: row.number,
+	at: row.at,
+	status: row.status,
+	...(row.called_at ? { calledAt: row.called_at } : {}),
+	...(row.name ? { name: row.name } : {})
+});
+
+async function listPlaces(env: Env, eventId: string | null): Promise<Place[]> {
+	if (!eventId) return [];
+	const { results } = await env.DB.prepare(`SELECT ${PLACE_COLUMNS} FROM places WHERE event_id = ? ORDER BY number`)
+		.bind(eventId)
+		.all<PlaceRow>();
+	return results.map(toPlace);
+}
+
+async function findPlace(env: Env, id: string): Promise<Place | null> {
+	const row = await env.DB.prepare(`SELECT ${PLACE_COLUMNS} FROM places WHERE id = ?`).bind(id).first<PlaceRow>();
+	return row ? toPlace(row) : null;
+}
+
+/** The number is worked out inside the insert, so two guests at once never share one. */
+async function insertPlace(env: Env, eventId: string, name: string, keyed?: { key: string; device: string }): Promise<Place> {
+	const row = await env.DB.prepare(
+		`INSERT INTO places (id, event_id, number, at, status, name, place_key, device)
+		SELECT ?1, ?2, coalesce(max(number), 0) + 1, ?3, 'waiting', ?4, ?5, ?6 FROM places WHERE event_id = ?2
+		RETURNING ${PLACE_COLUMNS}`
+	)
+		.bind(crypto.randomUUID(), eventId, new Date().toISOString(), name || null, keyed?.key ?? null, keyed?.device ?? null)
+		.first<PlaceRow>();
+	return toPlace(row!);
+}
+
+async function holdPlace(req: Request, env: Env) {
+	const input = await body<PlaceInput>(req);
+	const { core, ordering, event, device, ip, count } = await admit(req, env, input);
+	if (!ordering.queue) throw new HttpError(403, 'The bar is not keeping a queue right now.');
+	const key = b64url(crypto.getRandomValues(new Uint8Array(18)));
+	const hash = await keyHash(key);
+
+	// A phone holds one place at a time. Asking again, say after the first answer was lost
+	// to a bad connection, hands back the same place with a fresh key.
+	const again = () =>
+		env.DB.prepare(
+			`UPDATE places SET place_key = ? WHERE event_id = ? AND device = ? AND status IN ('waiting', 'called')
+			RETURNING ${PLACE_COLUMNS}`
+		)
+			.bind(hash, event.id, device)
+			.first<PlaceRow>();
+	const held = await again();
+	if (held) return { place: await viewPlace(env, toPlace(held), core), key };
+
+	if (!(await passesCheck(env, input.check, ip))) {
+		throw new HttpError(403, 'We could not tell you are human. Reload the menu and try again.');
+	}
+	let place: Place;
+	try {
+		place = await insertPlace(env, event.id, cleanName(input.name), { key: hash, device });
+	} catch (err) {
+		// Two taps at once: the other one got the place.
+		const other = await again();
+		if (!other) throw err;
+		place = toPlace(other);
+	}
+	await count.run();
+	return { place: await viewPlace(env, place, core), key };
+}
+
+/** The place a guest is asking about, if they hold its key. */
+async function placeOwned(req: Request, env: Env): Promise<Place> {
+	const { id, key } = await body<{ id?: string; key?: string }>(req);
+	const missing = () => new HttpError(404, 'We cannot find that place in the queue.');
+	if (typeof id !== 'string' || typeof key !== 'string' || key.length > 64) throw missing();
+	const row = await env.DB.prepare(`SELECT ${PLACE_COLUMNS} FROM places WHERE id = ? AND place_key = ?`)
+		.bind(id, await keyHash(key))
+		.first<PlaceRow>();
+	if (!row) throw missing();
+	return toPlace(row);
+}
+
+async function viewPlace(env: Env, place: Place, known?: CoreState) {
+	const core = known ?? (await readCore(env)).core;
+	const row = await env.DB.prepare(
+		"SELECT count(*) AS n FROM places WHERE event_id = ? AND status = 'waiting' AND number < ?"
+	)
+		.bind(place.eventId, place.number)
+		.first<{ n: number }>();
+	return placeView(place, row?.n ?? 0, core);
+}
+
+/** Staff move a place along. The guest called hears about it, and so does whoever is nearly up. */
+async function movePlace(env: Env, id: string, status: PlaceStatus, origin: string, ctx: ExecutionContext): Promise<Place> {
+	const before = await findPlace(env, id);
+	if (!before) throw new HttpError(404, 'That place no longer exists.');
+	let row: PlaceRow | null;
+	try {
+		row = await env.DB.prepare(
+			`UPDATE places SET status = ?1, called_at = CASE WHEN ?1 = 'called' THEN ?2 ELSE called_at END
+			WHERE id = ?3 AND status != 'left' RETURNING ${PLACE_COLUMNS}`
+		)
+			.bind(status, new Date().toISOString(), id)
+			.first<PlaceRow>();
+	} catch (err) {
+		// The one-open-place rule: they have taken a new number since.
+		if (/UNIQUE/i.test(String(err))) throw new HttpError(409, `Number ${before.number} has taken a new number since.`);
+		throw err;
+	}
+	if (!row) throw new HttpError(409, `Number ${before.number} has left the queue.`);
+	const place = toPlace(row);
+	if (before.status === 'waiting' && status === 'called') {
+		const near = await env.DB.prepare(
+			"SELECT id FROM places WHERE event_id = ? AND status = 'waiting' ORDER BY number LIMIT 1 OFFSET ?"
+		)
+			.bind(place.eventId, NEARLY)
+			.first<{ id: string }>();
+		ctx.waitUntil(Promise.all([place.id, near?.id].map((who) => who && wake(env, who, origin))));
+	}
+	if (status === 'served') await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(id).run();
+	return place;
+}
+
+// ---------------------------------------------------------------------------------------
+// Alerts
+
+/** Remember where to send alerts about an order or a place. */
+async function subscribe(env: Env, id: string, endpoint: unknown) {
+	if (!pushEndpointAllowed(endpoint)) throw new HttpError(400, 'Alerts are not available on this browser.');
+	const { n } = (await env.DB.prepare('SELECT count(*) AS n FROM push_subs WHERE order_id = ?')
+		.bind(id)
+		.first<{ n: number }>()) ?? { n: 0 };
+	if (n >= 3) throw new HttpError(429, 'Alerts are already on.');
+	await env.DB.prepare('INSERT OR IGNORE INTO push_subs (order_id, endpoint) VALUES (?, ?)').bind(id, endpoint).run();
+}
+
+/** Wake the phones following an order or a place. Their service worker then asks what happened and says so. */
+async function wake(env: Env, id: string, origin: string) {
+	if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return;
+	const keys: VapidKeys = { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY };
 	const { results } = await env.DB.prepare('SELECT endpoint FROM push_subs WHERE order_id = ?')
-		.bind(order.id)
+		.bind(id)
 		.all<{ endpoint: string }>();
-	if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && order.status !== 'served') {
-		const keys: VapidKeys = { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY };
-		for (const { endpoint } of results) {
-			try {
-				const alive = await sendPush(keys, endpoint, origin);
-				if (!alive) {
-					await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ? AND endpoint = ?').bind(order.id, endpoint).run();
-				}
-			} catch (err) {
-				console.warn('Push failed', err);
+	for (const { endpoint } of results) {
+		try {
+			const alive = await sendPush(keys, endpoint, origin);
+			if (!alive) {
+				await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ? AND endpoint = ?').bind(id, endpoint).run();
 			}
+		} catch (err) {
+			console.warn('Push failed', err);
 		}
 	}
+}
+
+async function alertGuest(env: Env, order: Order, origin: string) {
+	if (order.status !== 'served') await wake(env, order.id, origin);
 	// Nothing more to say about a finished order: forget where to say it.
-	if (done) await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(order.id).run();
+	if (order.voided || order.status === 'served') {
+		await env.DB.prepare('DELETE FROM push_subs WHERE order_id = ?').bind(order.id).run();
+	}
 }
 
 export default {

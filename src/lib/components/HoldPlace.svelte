@@ -1,0 +1,140 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { api } from '#lib/api.ts';
+	import { botCheck, guest, placeLink } from '#lib/guest.svelte.ts';
+	import { NAME_MAX } from '#lib/shared/guest.ts';
+	import { isHeld, placeText } from '#lib/shared/places.ts';
+	import type { PlaceView } from '#lib/shared/types.ts';
+
+	/** On the guest menu, after scanning the code: take a number, or see the one you hold. */
+	let { checkKey }: { checkKey?: string } = $props();
+
+	let place = $state<PlaceView | null>(null);
+	/** Until we know whether this phone already holds a place, offer nothing. */
+	let looking = $state(Boolean(guest.place));
+	let name = $state('');
+	let sending = $state(false);
+	let error = $state('');
+	let checkBox = $state<HTMLDivElement>();
+	let checkAnswer = $state('');
+	let resetCheck: (() => void) | undefined;
+
+	const held = $derived(place && isHeld(place) && !place.over ? place : null);
+
+	async function look() {
+		if (!guest.place) return;
+		try {
+			place = (await api.placeView(guest.place.id, guest.place.key)).place;
+		} catch {
+			// Gone, or no signal. Asking for a place again returns the one this phone holds.
+		} finally {
+			looking = false;
+		}
+	}
+
+	$effect(() => {
+		look();
+		const timer = setInterval(() => document.visibilityState === 'visible' && look(), 15_000);
+		return () => clearInterval(timer);
+	});
+
+	$effect(() => {
+		if (checkKey && checkBox) resetCheck = botCheck(checkBox, checkKey, (answer) => (checkAnswer = answer));
+	});
+
+	async function hold(e: SubmitEvent) {
+		e.preventDefault();
+		if (!guest.code || sending) return;
+		const website = new FormData(e.currentTarget as HTMLFormElement).get('website');
+		sending = true;
+		error = '';
+		try {
+			const res = await api.holdPlace({
+				code: guest.code,
+				name,
+				device: guest.device,
+				...(checkAnswer ? { check: checkAnswer } : {}),
+				...(website ? { website: String(website) } : {})
+			});
+			guest.rememberPlace(res.place, res.key);
+			goto(placeLink(res.place.id, res.key));
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'That did not go through. Try again.';
+			resetCheck?.();
+		} finally {
+			sending = false;
+		}
+	}
+</script>
+
+{#if held && guest.place}
+	<a class="card held" class:called={held.status === 'called'} href={placeLink(guest.place.id, guest.place.key)}>
+		<span class="number">{held.number}</span>
+		<span><span class="eyebrow">Your number</span><br />{placeText(held)}</span>
+	</a>
+{:else if !looking}
+	<form class="card hold" onsubmit={hold}>
+		<h2>Hold your place</h2>
+		<p>Take a number instead of standing in line. We tell you here when it is your turn, and you order at the bar.</p>
+		<label>
+			<span>Your name <i>(optional)</i></span>
+			<input bind:value={name} maxlength={NAME_MAX} autocomplete="nickname" placeholder="For the bartender to call" />
+		</label>
+		<!-- People never see this field. Bots fill it in. -->
+		<label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off" /></label>
+		<div bind:this={checkBox}></div>
+		{#if error}<p class="error" role="alert">{error}</p>{/if}
+		<button class="btn primary" disabled={sending}>{sending ? 'Getting your number' : 'Get my number'}</button>
+	</form>
+{/if}
+
+<style>
+	.hold {
+		display: grid;
+		gap: 14px;
+		margin-bottom: 24px;
+		border-color: var(--gilt);
+		text-align: center;
+	}
+	label {
+		text-align: left;
+	}
+	i {
+		color: var(--muted);
+	}
+	.btn {
+		width: 100%;
+		min-height: 52px;
+	}
+	.hp {
+		position: absolute;
+		left: -9999px;
+	}
+	.error {
+		color: var(--out);
+	}
+	.held {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 18px;
+		align-items: center;
+		margin-bottom: 24px;
+		border-color: var(--gilt);
+		color: var(--vellum);
+		text-decoration: none;
+	}
+	.held.called {
+		background: var(--gilt-fill);
+		color: var(--on-gilt);
+	}
+	.number {
+		font-family: var(--f-display);
+		font-size: 56px;
+		line-height: 1;
+		color: var(--gilt);
+	}
+	.called .number,
+	.called .eyebrow {
+		color: inherit;
+	}
+</style>

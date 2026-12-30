@@ -249,6 +249,15 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 			else delete e.guestOrders;
 			break;
 		}
+		case 'event.guestMode': {
+			const e = event(op.id);
+			if (!['off', 'queue', 'order'].includes(op.mode)) throw new Error('Unknown guest setting.');
+			delete e.guestOrders;
+			delete e.queueOnly;
+			if (op.mode !== 'off') e.guestOrders = true;
+			if (op.mode === 'queue') e.queueOnly = true;
+			break;
+		}
 		case 'event.autoAccept': {
 			const e = event(op.id);
 			if (op.on) e.autoAccept = true;

@@ -3,9 +3,10 @@
 	import { fade, fly, scale, slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
-	import { guest, orderLink } from '#lib/guest.svelte.ts';
+	import { botCheck, guest, orderLink } from '#lib/guest.svelte.ts';
 	import { GUEST_LIMITS, NAME_MAX } from '#lib/shared/guest.ts';
 	import FlavourChart from '#lib/components/FlavourChart.svelte';
+	import HoldPlace from '#lib/components/HoldPlace.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
 	import Peacock from '#lib/components/Peacock.svelte';
 	import Rose from '#lib/components/Rose.svelte';
@@ -87,10 +88,11 @@
 	// The invisible bot check, when the bar has switched it on.
 	let checkBox = $state<HTMLDivElement>();
 	let checkAnswer = $state('');
-	let checkWidget: string | undefined;
+	let resetCheck: (() => void) | undefined;
 
 	const ordering = $derived(menu?.ordering);
-	const canOrder = $derived(Boolean(ordering?.ok));
+	const canQueue = $derived(Boolean(ordering?.ok && ordering.queue));
+	const canOrder = $derived(Boolean(ordering?.ok && !ordering.queue));
 	const table = $derived(ordering?.ok ? ordering.table : '');
 	const roundLines = $derived(
 		(menu?.items ?? []).filter((i) => round[i.id] > 0).map((item) => ({ item, qty: round[item.id] }))
@@ -185,31 +187,11 @@
 		if (roundCount === 0) roundDialog?.close();
 	}
 
-	type Turnstile = {
-		render: (el: HTMLElement, options: Record<string, unknown>) => string;
-		reset: (id?: string) => void;
-	};
-
 	/** Load the bot check once the guest opens their order, if the bar uses one. */
 	function startCheck() {
 		const siteKey = menu?.keys?.check;
-		if (!siteKey || !checkBox || checkWidget) return;
-		const render = () => {
-			const ts = (window as unknown as { turnstile?: Turnstile }).turnstile;
-			if (!ts || !checkBox) return;
-			checkWidget = ts.render(checkBox, {
-				sitekey: siteKey,
-				appearance: 'interaction-only',
-				callback: (answer: string) => (checkAnswer = answer),
-				'expired-callback': () => (checkAnswer = '')
-			});
-		};
-		if ((window as unknown as { turnstile?: Turnstile }).turnstile) return render();
-		const script = document.createElement('script');
-		script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-		script.async = true;
-		script.onload = render;
-		document.head.append(script);
+		if (!siteKey || !checkBox || resetCheck) return;
+		resetCheck = botCheck(checkBox, siteKey, (answer) => (checkAnswer = answer));
 	}
 
 	function review() {
@@ -240,9 +222,7 @@
 			goto(orderLink(order.id, key));
 		} catch (err) {
 			sendError = err instanceof Error ? err.message : 'That did not go through. Try again.';
-			const ts = (window as unknown as { turnstile?: Turnstile }).turnstile;
-			if (checkWidget) ts?.reset(checkWidget);
-			checkAnswer = '';
+			resetCheck?.();
 		} finally {
 			sending = false;
 		}
@@ -367,14 +347,16 @@
 			{#if openBar}
 				<p class="open-bar">Open bar. Tonight the drinks are on the house.</p>
 			{/if}
-			{#if ordering?.ok}
+			{#if canOrder}
 				<p class="ordering">
 					{table ? `Ordering for ${table}.` : 'Order here, collect at the bar.'} Tap + to add a drink.
 				</p>
-			{:else if ordering}
+			{:else if ordering && !ordering.ok}
 				<p class="ordering off">{ordering.reason}</p>
 			{/if}
 		</header>
+
+		{#if canQueue}<HoldPlace checkKey={menu.keys?.check} />{/if}
 
 		{#if onTheWay.length}
 			<ul class="mine" aria-label="Your orders">
