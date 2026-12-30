@@ -335,20 +335,29 @@ export const statusOf = (order: Order): OrderStatus => order.status ?? 'served';
 export function queue(orders: Order[], eventId: string | null, status: OrderStatus = 'waiting'): Order[] {
 	return orders
 		.filter((o) => o.eventId === eventId && !o.voided && statusOf(o) === status)
-		.sort((a, b) => a.at.localeCompare(b.at));
+		// One paid for later never pushes in front of the order being made.
+		.sort((a, b) => (a.queuedAt ?? a.at).localeCompare(b.queuedAt ?? b.at));
 }
 
 /** Orders are numbered through the night, so the bartender can call "number 14". */
 export function orderNumbers(orders: Order[]): Map<string, number> {
 	const byEvent = new Map<string, Order[]>();
-	for (const o of orders) byEvent.set(o.eventId, [...(byEvent.get(o.eventId) ?? []), o]);
 	const numbers = new Map<string, number>();
+	for (const o of orders) {
+		// A guest called from the queue already has a number, and that is the one to call out.
+		if (o.guest?.place) numbers.set(o.id, o.guest.place.number);
+		else byEvent.set(o.eventId, [...(byEvent.get(o.eventId) ?? []), o]);
+	}
 	for (const list of byEvent.values()) {
 		list.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
 		list.forEach((o, i) => numbers.set(o.id, i + 1));
 	}
 	return numbers;
 }
+
+/** What to call an order out loud: by the guest's number in the queue when they have one. */
+export const orderName = (order: Pick<Order, 'guest'>, number: number | string = '') =>
+	`${order.guest?.place ? 'Number' : 'Order'} ${number}`;
 
 /** "5 Negronis and 6 Boulevardiers". */
 export function roundsText(order: Order): string {

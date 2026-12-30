@@ -42,7 +42,7 @@
 
 	$effect(() => {
 		untrack(look);
-		const timer = setInterval(() => document.visibilityState === 'visible' && look(), 15_000);
+		const timer = setInterval(() => document.visibilityState === 'visible' && look(), 8000);
 		return () => clearInterval(timer);
 	});
 
@@ -75,7 +75,13 @@
 	}
 </script>
 
-{#if held && guest.place}
+{#if held?.choose}
+	<!-- The menu around this is now for ordering, so do not lead them away from it. -->
+	<div class="card held called">
+		<span class="number">{held.number}</span>
+		<span><span class="eyebrow">Your turn</span><br />Add your drinks below and send them, then come to the bar.</span>
+	</div>
+{:else if held && guest.place}
 	<a class="card held" class:called={held.status === 'called'} href={placeLink(guest.place.id, guest.place.key)}>
 		<span class="number">{held.number}</span>
 		<span><span class="eyebrow">Your number</span><br />{placeText(held)}</span>
@@ -83,7 +89,7 @@
 {:else if open && !looking}
 	<form class="card hold" onsubmit={hold}>
 		<h2>Hold your place</h2>
-		<p>Take a number instead of standing in line. We tell you here when it is your turn, and you order at the bar.</p>
+		<p>Take a number instead of standing in line. We tell you here when it is your turn. Then you pick your drinks on this phone and pay at the bar.</p>
 		<label>
 			<span>Your name <i>(optional)</i></span>
 			<input bind:value={name} maxlength={NAME_MAX} autocomplete="nickname" placeholder="For the bartender to call" />
