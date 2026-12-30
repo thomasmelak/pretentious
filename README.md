@@ -117,6 +117,13 @@ What keeps it from being abused (`src/lib/shared/guest.ts`, `worker/index.ts`):
   only; no addresses are stored.
 - A hidden field that only bots fill in, and Cloudflare Turnstile when it is set up.
 
+## Shots
+
+Any drink on an event's menu can also be sold as a shot: tick "Also sell as a shot" under it
+and set the size and price. The app works out the shot from the recipe, without the soda,
+tonic or other mixer, so it stays available when only the mixer has run out. Guests and staff
+see it as its own item, and pouring it uses a shot's worth of stock.
+
 ## How availability works
 
 Each recipe lists its ingredients, and some are marked optional (the olive in a

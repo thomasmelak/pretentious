@@ -13,7 +13,7 @@
 
 	const kind = $derived.by(() => {
 		const g = glass.toLowerCase();
-		for (const k of ['martini', 'rocks', 'highball', 'flute', 'wine', 'mug', 'hurricane']) {
+		for (const k of ['martini', 'rocks', 'highball', 'flute', 'wine', 'mug', 'hurricane', 'shot']) {
 			if (g.includes(k)) return k;
 		}
 		return 'coupe';
@@ -27,6 +27,7 @@
 		highball: 'M10.75 10h10.5l-.75 18h-9z',
 		flute: 'M12.75 9h6.5c-.3 5.5-1.2 8.6-3.25 10.2C13.95 17.6 13 14.5 12.75 9z',
 		wine: 'M10.35 9.5h11.3c-.4 4.3-2.6 7-5.65 7s-5.25-2.7-5.65-7z',
+		shot: 'M11.35 14h9.3l-1 12h-7.3z',
 		mug: 'M7.5 12h13.5v11a2 2 0 0 1-2 2h-9.5a2 2 0 0 1-2-2z',
 		hurricane:
 			'M12.2 9h7.6c-.6 1.6-1.3 3-1.3 5 0 3 2.5 4.2 2.5 7.2-1.4.8-3.2 1.2-5 1.2s-3.6-.4-5-1.2c0-3 2.5-4.2 2.5-7.2 0-2-.7-3.4-1.3-5z'
@@ -59,6 +60,8 @@
 	{#if kind === 'rocks'}
 		<path d="M7 9h18l-1.6 16.5H8.6z" />
 		<path d="M13 16.5l5.2-.8.8 5.2-5.2.8z" opacity="0.8" />
+	{:else if kind === 'shot'}
+		<path d="M11 11h10l-1.3 16h-7.4z" />
 	{:else if kind === 'martini'}
 		<path d="M5 6h22L16 18z" />
 		<path d="M16 18v9M11 27h10" />

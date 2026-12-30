@@ -22,7 +22,8 @@
 		roundsText,
 		runningLow,
 		type Supply,
-		type Round
+		type Round,
+		findRecipe
 	} from '#lib/shared/logic.ts';
 	import { countable, formatMl, formatOz, measures, scaled } from '#lib/shared/measure.ts';
 	import type { Order, Recipe } from '#lib/shared/types.ts';
@@ -38,12 +39,11 @@
 	const upNext = $derived(waiting.slice(1));
 	const drinksWaiting = $derived(waiting.reduce((n, o) => n + o.lines.reduce((m, l) => m + l.qty, 0), 0));
 
-	const recipes = $derived(new Map(bar.recipes.map((r) => [r.id, r])));
 	const list = $derived(order ? rounds(order) : []);
 	const done = $derived(order && $pour.orderId === order.id ? $pour.done : []);
 	const current = $derived<Round | undefined>(list.find((r) => !done.includes(r.recipeId)));
 	const allMade = $derived(list.length > 0 && !current);
-	const recipe = $derived<Recipe | undefined>(current ? recipes.get(current.recipeId) : undefined);
+	const recipe = $derived<Recipe | undefined>(current ? findRecipe(bar.core, current.recipeId) : undefined);
 	/** More of the same drink further down the queue: worth making in one go. */
 	const later = $derived(current ? (queuedCounts(upNext).get(current.recipeId) ?? 0) : 0);
 
@@ -223,7 +223,7 @@
 				{#if order.guest}<p class="eyebrow guest">{whoFor(order)}</p>{/if}
 				<ol class="rounds">
 					{#each list as r (r.recipeId)}
-						{@const rec = recipes.get(r.recipeId)}
+						{@const rec = findRecipe(bar.core, r.recipeId)}
 						{@const state = done.includes(r.recipeId) ? 'done' : r === current ? 'now' : 'later'}
 						<li class={state} animate:flip={{ duration: calm(250) }}>
 							<GlassIcon glass={rec?.glass} size={26} color={colorOf(rec)} fizz={fizzy(rec)} />
@@ -276,7 +276,7 @@
 					<div class="confirm" in:scale={{ start: 0.9, duration: calm(350) }}>
 						<div class="glasses" aria-hidden="true">
 							{#each list as r, i (r.recipeId)}
-								{@const rec = recipes.get(r.recipeId)}
+								{@const rec = findRecipe(bar.core, r.recipeId)}
 								<span style:--i={i}>
 									<GlassIcon glass={rec?.glass} size={56} color={colorOf(rec)} fizz={fizzy(rec)} />
 								</span>
@@ -388,7 +388,7 @@
 						</div>
 						<ul>
 							{#each rounds(o) as r (r.recipeId)}
-								{@const rec = recipes.get(r.recipeId)}
+								{@const rec = findRecipe(bar.core, r.recipeId)}
 								<li>
 									<GlassIcon glass={rec?.glass} size={22} color={colorOf(rec)} fizz={fizzy(rec)} />
 									<span class="qty">{r.qty}×</span>

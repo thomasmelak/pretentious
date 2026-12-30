@@ -39,7 +39,8 @@ export const GLASSES = [
 	'Flute',
 	'Wine glass',
 	'Copper mug',
-	'Hurricane'
+	'Hurricane',
+	'Shot'
 ];
 
 const SPIRIT_FAMILY: Record<string, Family> = {
@@ -109,7 +110,12 @@ export const INGREDIENTS: Ingredient[] = [
 		['honey', 'Honey syrup'],
 		['agave', 'Agave syrup'],
 		['grenadine', 'Grenadine'],
-		['orgeat', 'Orgeat']
+		['orgeat', 'Orgeat'],
+		['mint-syrup', 'Mint syrup'],
+		['lemon-syrup', 'Lemon syrup'],
+		['blackcurrant-syrup', 'Blackcurrant syrup'],
+		['raspberry-syrup', 'Raspberry syrup'],
+		['peach-syrup', 'Peach syrup']
 	]),
 	...ing('bitters', [
 		['angostura', 'Angostura bitters'],
