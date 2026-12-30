@@ -461,3 +461,12 @@ details > summary {
 		animation: none;
 	}
 }
+
+/* What a field needs, under the field (see fields.ts). */
+.field-problem {
+	display: block;
+	font-size: 15px;
+	letter-spacing: normal;
+	text-transform: none;
+	color: var(--out);
+}

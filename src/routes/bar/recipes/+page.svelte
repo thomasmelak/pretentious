@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
 	import { scale } from 'svelte/transition';
+	import { ask } from '#lib/ask.svelte.ts';
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
@@ -43,9 +44,18 @@
 	}
 
 	/** Open the wizard on a recipe, without silently throwing away a draft in progress. */
-	function edit(recipe: Recipe) {
+	async function edit(recipe: Recipe) {
 		if ($wizard.open && $wizard.editing === recipe.id) return reveal();
-		if (hasWork() && !confirm(`Put aside the recipe you were writing and edit ${recipe.name}?`)) return;
+		if (hasWork()) {
+			const sure = await ask({
+				title: `Edit ${recipe.name} instead?`,
+				text: 'You are in the middle of another recipe. What you wrote there will be lost.',
+				yes: `Edit ${recipe.name}`,
+				no: 'Keep writing',
+				icon: 'pencil'
+			});
+			if (!sure) return;
+		}
 		startEdit(recipe);
 		reveal();
 	}
@@ -70,12 +80,20 @@
 		}
 	}
 
-	function remove(recipe: Recipe) {
+	async function remove(recipe: Recipe) {
 		const restoring = recipe.edited;
-		const question = restoring
-			? `Undo your changes to the ${recipe.name} and pour it the classic way again?`
-			: `Delete ${recipe.name}? It will leave every menu it is on.`;
-		if (!confirm(question)) return;
+		const sure = await ask(
+			restoring
+				? {
+						title: `Back to the classic ${recipe.name}?`,
+						text: 'Your changes to it are undone, on every menu it is on.',
+						yes: 'Undo my changes',
+						no: 'Keep my version',
+						icon: 'undo'
+					}
+				: { title: `Delete ${recipe.name}?`, text: 'It leaves every menu it is on.', yes: 'Delete it', no: 'Keep it', icon: 'trash' }
+		);
+		if (!sure) return;
 		bar.dispatch({ type: 'recipe.remove', id: recipe.id });
 		toasts.push(restoring ? `The classic ${recipe.name} is back.` : `${recipe.name} deleted.`);
 	}

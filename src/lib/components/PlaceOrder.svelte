@@ -32,8 +32,7 @@
 			lines: lines.map(({ recipeId, qty }) => ({ recipeId, qty }))
 		});
 		busy = false;
-		if (ok) toasts.push(`Number ${place.number} is ready to make.`, 'ok');
-		else toasts.push(bar.error || 'That did not go through. Try again.', 'out');
+		if (!ok) toasts.push(bar.error || 'That did not go through. Try again.', 'out');
 		if (ok) onclose();
 	}
 </script>

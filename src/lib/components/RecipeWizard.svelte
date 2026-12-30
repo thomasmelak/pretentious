@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { fly, slide } from 'svelte/transition';
+	import { ask } from '#lib/ask.svelte.ts';
 	import { bar } from '#lib/bar.svelte.ts';
 	import AmountInput from '#lib/components/AmountInput.svelte';
 	import Dropdown from '#lib/components/Dropdown.svelte';
@@ -122,10 +123,13 @@
 		}
 	}
 
-	function discard() {
-		if (confirm(w.editing ? 'Stop editing? Your changes will be lost.' : 'Throw away this draft?')) {
-			close();
-		}
+	async function discard() {
+		const sure = await ask(
+			w.editing
+				? { title: 'Stop editing?', text: 'Your changes will be lost.', yes: 'Lose my changes', no: 'Keep editing', icon: 'pencil' }
+				: { title: 'Throw away this draft?', text: 'What you wrote will be lost.', yes: 'Throw it away', no: 'Keep writing', icon: 'trash' }
+		);
+		if (sure) close();
 	}
 
 	const profile = $derived(PROFILES.find((p) => p.id === d.profile));

@@ -2,6 +2,7 @@
 	import qrcode from 'qrcode-generator';
 	import { flip } from 'svelte/animate';
 	import { scale } from 'svelte/transition';
+	import { ask } from '#lib/ask.svelte.ts';
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
 	import { eventDate, money, newId } from '#lib/format.ts';
@@ -46,6 +47,17 @@
 	async function setLook(id: ThemeId) {
 		const ok = await bar.dispatch({ type: 'theme.set', theme: id });
 		if (ok) toasts.push(id === 'peacock' ? 'Back to The Pretentious Peacock.' : `${THEMES[id].label} is on, for guests too.`, 'ok');
+	}
+
+	async function remove(event: BarEvent) {
+		const sure = await ask({
+			title: `Delete ${event.name}?`,
+			text: `Its menu, orders and takings go with it${event.id === bar.active?.id ? ', and it is live right now' : ''}. This cannot be undone.`,
+			yes: 'Delete it for good',
+			no: 'Keep it',
+			icon: 'trash'
+		});
+		if (sure) bar.dispatch({ type: 'event.delete', id: event.id });
 	}
 
 	async function create(e: SubmitEvent) {
@@ -125,9 +137,7 @@
 						{/if}
 						<button
 							class="btn small quiet"
-							onclick={() =>
-								confirm(`Delete ${c.event.name} and its orders? This cannot be undone.`) &&
-								bar.dispatch({ type: 'event.delete', id: c.event.id })}
+							onclick={() => remove(c.event)}
 						>
 							Delete
 						</button>

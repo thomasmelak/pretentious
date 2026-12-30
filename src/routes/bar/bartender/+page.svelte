@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fade, fly, scale } from 'svelte/transition';
 	import { bar } from '#lib/bar.svelte.ts';
@@ -59,9 +59,12 @@
 	let now = $state(Date.now());
 
 	onMount(() => {
+		// Messages come in over the header here, clear of the recipe and the button about to be tapped.
+		document.body.classList.add('toasts-top');
 		const stopWatching = bar.watch(4000);
 		const tick = setInterval(() => (now = Date.now()), 15_000);
 		return () => {
+			document.body.classList.remove('toasts-top');
 			stopWatching();
 			clearInterval(tick);
 		};
@@ -80,6 +83,31 @@
 	const colorOf = (r?: Recipe) => r?.color || DEFAULT_COLOR;
 	const fizzy = (r?: Recipe) => (r ? profileOf(r) === 'long' : false);
 
+	/** The drink being made, or the order to hand over. */
+	let centre = $state<HTMLElement>();
+
+	/** Bring what to do next into view, if any of it is hidden: a phone cannot show the whole page. */
+	async function follow() {
+		await tick();
+		// Cards in the queue above are still opening or closing.
+		await new Promise((done) => setTimeout(done, calm(260)));
+		// All caught up: back to the queue, where the next order lands.
+		if (!centre) return scrollTo({ top: 0, behavior: calm(1) ? 'smooth' : 'auto' });
+		const header = document.querySelector('header.top')?.getBoundingClientRect().bottom ?? 0;
+		const box = centre.getBoundingClientRect();
+		if (box.top >= header && box.bottom <= innerHeight) return;
+		scrollTo({ top: scrollY + box.top - header - 16, behavior: calm(1) ? 'smooth' : 'auto' });
+	}
+
+	// The first order after a quiet spell, with nobody else to take money from: straight to its recipe.
+	let hadOrder: boolean | undefined;
+	$effect(() => {
+		const has = Boolean(order);
+		const unpaid = event ? queue(bar.orders, event.id, 'pending').length : 0;
+		if (has && hadOrder === false && !unpaid) follow();
+		hadOrder = has;
+	});
+
 	function makeRound() {
 		if (!order || !current) return;
 		// Read the round before moving on: `current` becomes the next drink straight after.
@@ -87,6 +115,7 @@
 		pour.set({ orderId: order.id, done: [...done, made.recipeId] });
 		// Use up what went into them, for the ingredients the bar keeps count of.
 		bar.dispatch({ type: 'pour', recipeId: made.recipeId, qty: made.qty });
+		follow();
 	}
 
 	const leftText = (s: Supply) =>
@@ -126,6 +155,7 @@
 				`${called(finished)} is ${to === 'served' ? 'served' : 'ready for pickup'}.${calledNext ? ` Number ${next.number} is called.` : ''}`,
 				'ok'
 			);
+			follow();
 		}
 		busy = false;
 	}
@@ -267,25 +297,52 @@
 			</section>
 
 			<!-- The drink being made, front and centre. -->
-			<section class="centre" aria-live="polite">
+			<section class="centre" aria-live="polite" bind:this={centre}>
 				{#if current}
 					{#key `${order.id}/${current.recipeId}`}
-						<div class="hero" in:fly={{ x: 80, duration: calm(450) }}>
-							<span class="make" in:scale={{ start: 0.6, duration: calm(400), delay: calm(200) }}>
-								<small>Make</small>{current.qty}
-							</span>
-							<DrinkIllustration
-								glass={recipe?.glass}
-								color={colorOf(recipe)}
-								garnish={recipe?.garnish}
-								method={recipe?.method}
-								fizz={fizzy(recipe)}
-								size={240}
-							/>
-							<h2 class="drink-name">{countName(current.qty, current.name)}</h2>
-							<p class="muted">
-								{recipe?.glass ?? 'Glass'}{recipe?.garnish ? ` · ${recipe.garnish}` : ''}
-							</p>
+						<div class="hero" in:fly={{ x: 80, duration: calm(300) }}>
+							<div class="picture">
+								<span class="make" in:scale={{ start: 0.6, duration: calm(300), delay: calm(100) }}>
+									<small>Make</small>{current.qty}
+								</span>
+								<DrinkIllustration
+									glass={recipe?.glass}
+									color={colorOf(recipe)}
+									garnish={recipe?.garnish}
+									method={recipe?.method}
+									fizz={fizzy(recipe)}
+									size={240}
+								/>
+							</div>
+							<div class="names">
+								<span class="eyebrow which">
+									{called(order)}{order.guest?.name ? ` · ${order.guest.name}` : ''}{list.length > 1 ? ` · ${done.length + 1} of ${list.length}` : ''}
+								</span>
+								<h2 class="drink-name">{countName(current.qty, current.name)}</h2>
+								<p class="muted">
+									{recipe?.glass ?? 'Glass'}{recipe?.garnish ? ` · ${recipe.garnish}` : ''}
+								</p>
+							</div>
+							<!-- The recipe at a glance, where the full card would be a scroll away. -->
+							{#if recipe}
+								<div class="quick">
+									<ul>
+										{#each recipe.ingredients as i (i.id)}
+											{@const each = countable(i.amount, bar.shelves.get(i.id))}
+											{@const [one] = measures(i.amount, each)}
+											{@const total = scaled(i.amount, current.qty, each)}
+											<li class:optional={i.optional}>
+												<b>{total ? total[0] : current.qty > 1 ? `${one} × ${current.qty}` : one}</b>
+												<span>{bar.names.get(i.id) ?? i.id}{i.optional ? ' (optional)' : ''}</span>
+												{#if total}<small>{one} each</small>{/if}
+											</li>
+										{/each}
+									</ul>
+									<p>{recipe.method}</p>
+								</div>
+							{:else}
+								<p class="quick">This recipe is no longer in the library. Make it from memory.</p>
+							{/if}
 						</div>
 					{/key}
 					<button class="btn primary done" onclick={makeRound}>
@@ -314,11 +371,11 @@
 							<button class="btn primary done" disabled={busy} onclick={() => markReady('served', Boolean(nextUp))}>
 								{nextUp ? `Handed over, call ${nextUp.number}` : 'Handed over'} <kbd>Space</kbd>
 							</button>
-							<div class="row">
+							<div class="row others">
 								{#if nextUp}
 									<button class="btn small quiet" disabled={busy} onclick={() => markReady('served')}>Only hand over</button>
 								{/if}
-								<button class="btn small quiet" disabled={busy} onclick={() => markReady('ready')}>Not at the bar? Tell their phone</button>
+								<button class="btn small quiet" disabled={busy} onclick={() => markReady('ready')}>Tell their phone it is ready</button>
 							</div>
 						{:else}
 							<p class="muted">Mark it done and the waiter is told it is ready to pick up.</p>
@@ -504,19 +561,46 @@
 		gap: 24px;
 		align-items: start;
 	}
-	@media (max-width: 1000px) {
-		.stage {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		}
-		.centre {
-			grid-column: 1 / -1;
-			grid-row: 1;
-		}
+	/* The columns line up, and the space sits between the stage and what follows it. */
+	.stage > section {
+		margin-top: 0;
+	}
+	.stage,
+	.idle {
+		margin-bottom: 36px;
+	}
+	.which,
+	.quick {
+		display: none;
+	}
+	.quick ul {
+		list-style: none;
+		margin: 0 0 10px;
+		padding: 0;
+	}
+	.quick li {
+		display: grid;
+		grid-template-columns: minmax(84px, auto) minmax(0, 1fr) auto;
+		align-items: baseline;
+		gap: 12px;
+		padding: 7px 0;
+		border-top: 1px solid var(--line);
+		font-size: 19px;
+		line-height: 1.25;
+	}
+	.quick li:last-child {
+		border-bottom: 1px solid var(--line);
+	}
+	.quick b {
+		color: var(--gilt);
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+	.quick small,
+	.quick .optional {
+		color: var(--muted);
 	}
 	@media (max-width: 640px) {
-		.stage {
-			grid-template-columns: minmax(0, 1fr);
-		}
 		.keys,
 		.centre kbd {
 			display: none;
@@ -580,8 +664,10 @@
 		gap: 14px;
 		min-width: 0;
 	}
-	.hero {
+	.picture {
 		position: relative;
+	}
+	.hero {
 		display: grid;
 		justify-items: center;
 		gap: 6px;
@@ -637,6 +723,9 @@
 		border: 1px solid var(--gilt);
 		background: color-mix(in srgb, var(--gilt) 8%, transparent);
 		width: 100%;
+	}
+	.others {
+		justify-content: center;
 	}
 	.confirm h2 {
 		font-size: clamp(26px, 4vw, 34px);
@@ -711,5 +800,57 @@
 		align-items: center;
 		gap: 8px;
 		padding: 4px 0;
+	}
+	@media (max-width: 1000px) {
+		.stage {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.centre {
+			grid-row: 1;
+		}
+		/* The recipe is under the drink's name instead. */
+		.spec {
+			display: none;
+		}
+		.which,
+		.quick {
+			display: block;
+		}
+		.centre .hero {
+			width: 100%;
+			max-width: 520px;
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: center;
+			gap: 14px 18px;
+			text-align: left;
+		}
+		.picture :global(svg) {
+			display: block;
+			width: 104px;
+			height: 125px;
+		}
+		.picture .make {
+			top: -4px;
+			right: -10px;
+			width: 46px;
+			height: 46px;
+			font-size: 26px;
+		}
+		.make small {
+			display: none;
+		}
+		.quick {
+			grid-column: 1 / -1;
+			justify-self: stretch;
+		}
+		.names {
+			justify-self: start;
+		}
+		.centre .done {
+			width: 100%;
+			max-width: 520px;
+			min-height: 68px;
+			font-size: 18px;
+		}
 	}
 </style>
