@@ -5,7 +5,7 @@
 	import { api } from '#lib/api.ts';
 	import { botCheck, guest, orderLink } from '#lib/guest.svelte.ts';
 	import { GUEST_LIMITS, NAME_MAX } from '#lib/shared/guest.ts';
-	import EventLogo from '#lib/components/EventLogo.svelte';
+	import EventMark from '#lib/components/EventMark.svelte';
 	import FlavourChart from '#lib/components/FlavourChart.svelte';
 	import HoldPlace from '#lib/components/HoldPlace.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
@@ -344,9 +344,9 @@
 		{#if theme.current.brand === 'rosebar'}
 			<div class="bird rose"><Rose bind:this={peacock} onruffle={opine} /></div>
 		{:else}
-			<div class="bird"><Peacock bind:this={peacock} onruffle={opine} /></div>
+			<div class="bird"><Peacock wordmark={!theme.current.event} bind:this={peacock} onruffle={opine} /></div>
 		{/if}
-		{#if menu?.event?.logo}<EventLogo logo={menu.event.logo} name={menu.event.name} />{/if}
+		{#if menu?.event}<EventMark {...menu.event} />{/if}
 		<p class="opinion note" aria-live="polite">
 			{#key opinion}
 				<span in:fade={{ duration: calm(400) }}>{opinion || ' '}</span>
@@ -693,6 +693,29 @@
 	.bird.rose {
 		width: min(100%, 140px);
 		margin-block: 4px;
+	}
+	/* The bird stands in front of the eclipsed sun. */
+	:global(:root[data-theme='eclipse']) .bird {
+		position: relative;
+		width: 112px;
+		margin-block: 14px 18px;
+	}
+	:global(:root[data-theme='eclipse']) .bird::before {
+		content: '';
+		position: absolute;
+		inset: -8px -4px;
+		border-radius: 50%;
+		background: #070503;
+		box-shadow:
+			0 0 0 1.5px #ffb962,
+			0 0 16px 2px #e8973caa,
+			0 0 54px 6px #e8973c66;
+	}
+	:global(:root[data-theme='eclipse']) .bird > :global(*) {
+		position: relative;
+	}
+	:global(:root[data-theme='eclipse']) dialog :is(.eyebrow, .muted, .btn.quiet) {
+		color: #5c4526;
 	}
 	.opinion {
 		min-height: 1.4em;

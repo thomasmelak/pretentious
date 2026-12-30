@@ -125,6 +125,9 @@ the guest menu. The browser trims, shrinks and re-encodes the picture before upl
 on a dark look, and the other way round. Pictures live in the `event_logos` table and are served
 from `/api/logo/<id>`.
 
+The line under the logo is set on the same card. The Eclipse look brings the festival's logo and
+"Elixirs by Pretentious Peacock" with it; an event's own logo and line replace them.
+
 ## Shots
 
 Any drink on an event's menu can also be sold as a shot: tick "Also sell as a shot" under it

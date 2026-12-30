@@ -284,6 +284,13 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 			e.logo = { id, w, h, ...(ink ? { ink } : {}) };
 			break;
 		}
+		case 'event.byline': {
+			const e = event(op.id);
+			const byline = text(op.byline, 60);
+			if (byline) e.byline = byline;
+			else delete e.byline;
+			break;
+		}
 		case 'event.retireCodes': {
 			const e = event(op.id);
 			e.codeVersion = (e.codeVersion ?? 0) + 1;

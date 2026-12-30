@@ -38,6 +38,7 @@
 	const look = $derived<ThemeId>(bar.core.theme ?? 'peacock');
 	const LOOKS: { id: ThemeId; ground: string; ink: string }[] = [
 		{ id: 'peacock', ground: '#2C331C', ink: '#E2B988' },
+		{ id: 'eclipse', ground: '#070503', ink: '#FFB962' },
 		{ id: 'rosebar', ground: '#111010', ink: '#FFFFFF' },
 		{ id: 'rosebar-light', ground: '#FAF7F5', ink: '#141212' }
 	];
@@ -164,7 +165,7 @@
 	<div class="card look">
 		<h2>Look</h2>
 		<p class="muted">
-			Dress the guest menu and these screens in a client's brand for a demo. Guests' phones
+			Dress the guest menu and these screens for an event or in a client's brand. Guests' phones
 			follow within about 15 seconds. Pick the Peacock to go back.
 		</p>
 		<div class="looks" role="radiogroup" aria-label="Look">

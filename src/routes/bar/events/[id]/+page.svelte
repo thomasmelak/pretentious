@@ -5,11 +5,12 @@
 	import { page } from '$app/state';
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
-	import EventLogo from '#lib/components/EventLogo.svelte';
+	import EventMark from '#lib/components/EventMark.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
 	import PriceEdit from '#lib/components/PriceEdit.svelte';
 	import { money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
+	import { theme } from '#lib/theme.svelte.ts';
 	import { drinkCost, menuBudget, menuRows, missing, pourCost, SHOT_ML, SHOT_RANGE } from '#lib/shared/logic.ts';
 	import { holdMinutes } from '#lib/shared/guest.ts';
 	import type { GuestMode } from '#lib/shared/types.ts';
@@ -157,6 +158,13 @@
 		uploading = false;
 	}
 
+	async function saveByline(e: SubmitEvent) {
+		e.preventDefault();
+		if (!event) return;
+		const byline = String(new FormData(e.currentTarget as HTMLFormElement).get('byline') ?? '');
+		if (await bar.dispatch({ type: 'event.byline', id: event.id, byline })) toasts.push('Line saved.', 'ok');
+	}
+
 	async function removeLogo() {
 		if (event && (await bar.dispatch({ type: 'event.logo', id: event.id, logo: null }))) toasts.push('Logo removed.', 'ok');
 	}
@@ -202,18 +210,20 @@
 	</form>
 
 	<section class="card logo" aria-label="Event logo">
-		{#if event.logo}<EventLogo logo={event.logo} name={event.name} />{/if}
+		{#if event.logo || event.byline || theme.current.event}
+			<div class="shown"><EventMark {...event} /></div>
+		{/if}
 		<div class="about">
 			<b>Event logo</b>
 			<span class="muted">
-				{event.logo
+				{event.logo || theme.current.event
 					? 'Guests see it like this, at the top of the menu.'
 					: 'Shown at the top of the guest menu, under the bar’s own. PNG or SVG with a clear background looks best.'}
 			</span>
 		</div>
 		<div class="row">
 			<label class="btn small" class:busy={uploading}>
-				{uploading ? 'Uploading…' : event.logo ? 'Replace' : 'Add a logo'}
+				{uploading ? 'Uploading…' : event.logo || theme.current.event ? 'Replace' : 'Add a logo'}
 				<input
 					type="file"
 					accept="image/png,image/jpeg,image/svg+xml,image/webp"
@@ -223,6 +233,13 @@
 			</label>
 			{#if event.logo}<button class="btn small quiet" onclick={removeLogo} disabled={uploading}>Remove</button>{/if}
 		</div>
+		<form class="byline" onsubmit={saveByline}>
+			<label>
+				Line under it
+				<input name="byline" value={event.byline ?? ''} maxlength="60" placeholder={theme.current.event?.byline ?? 'Elixirs by Pretentious Peacock'} />
+			</label>
+			<button class="btn small">Save line</button>
+		</form>
 	</section>
 
 	<label class="card open-bar" class:on={event.openBar}>
@@ -593,7 +610,7 @@
 
 <style>
 	.logo {
-		display: flex;
+		flex-direction: row;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 14px 20px;
@@ -611,12 +628,28 @@
 		text-transform: uppercase;
 		color: var(--gilt);
 	}
-	.logo label {
+	.logo .shown {
+		flex: 0 1 230px;
+	}
+	.byline {
+		flex: 1 1 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 10px;
+	}
+	.byline label {
+		flex: 1 1 250px;
+	}
+	.byline .btn {
+		min-height: 44px;
+	}
+	.logo label.btn {
 		position: relative;
 		cursor: pointer;
 	}
 	/* The button is the label; the file field covers it unseen, so the keyboard still reaches it. */
-	.logo input {
+	.logo .btn input {
 		position: absolute;
 		inset: 0;
 		width: 100%;
@@ -624,7 +657,7 @@
 		opacity: 0;
 		cursor: pointer;
 	}
-	.logo label:focus-within {
+	.logo label.btn:focus-within {
 		outline: 2px solid var(--gilt);
 		outline-offset: 2px;
 	}

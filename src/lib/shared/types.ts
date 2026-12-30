@@ -109,6 +109,8 @@ export interface BarEvent {
 	 */
 	holdMinutes?: number;
 	logo?: EventLogo;
+	/** The line under the logo, such as "Elixirs by Pretentious Peacock". */
+	byline?: string;
 }
 
 /** Everything except orders. Stored as one document. */
@@ -273,13 +275,15 @@ export interface PlaceView {
 	ahead: number;
 	name?: string;
 	event: string;
+	logo?: EventLogo;
+	byline?: string;
 	/** The event is no longer the live one. */
 	over: boolean;
 	theme?: ThemeId;
 }
 
 /** The looks a bar can wear. `peacock` is the house look; the others are demos. */
-export const THEME_IDS = ['peacock', 'rosebar', 'rosebar-light'] as const;
+export const THEME_IDS = ['peacock', 'eclipse', 'rosebar', 'rosebar-light'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 /** Whether the code a guest scanned lets them order right now, or with `queue`, hold a place. */
@@ -290,7 +294,7 @@ export interface PublicMenu {
 	rev: number;
 	currency: string;
 	theme?: ThemeId;
-	event: { name: string; date: string; openBar?: boolean; logo?: EventLogo } | null;
+	event: { name: string; date: string; openBar?: boolean; logo?: EventLogo; byline?: string } | null;
 	/** Present when the guest scanned a table code. */
 	ordering?: Ordering;
 	/** Public keys the guest's phone needs: the bot check and push alerts. Absent when off. */
@@ -343,6 +347,8 @@ export type Op =
 	| { type: 'event.holdMinutes'; id: string; minutes: number }
 	/** Point an event at an uploaded picture, or take its logo away (null). */
 	| { type: 'event.logo'; id: string; logo: EventLogo | null }
+	/** The line under the logo. Empty goes back to the look's own, if it has one. */
+	| { type: 'event.byline'; id: string; byline: string }
 	| { type: 'menu.add'; eventId: string; items: MenuItem[] }
 	| { type: 'menu.remove'; eventId: string; recipeId: string }
 	| { type: 'menu.price'; eventId: string; recipeId: string; price: number }

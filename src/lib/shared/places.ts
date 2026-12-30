@@ -26,6 +26,8 @@ export function placeView(place: Place, ahead: number, core: CoreState): PlaceVi
 		ahead: place.status === 'waiting' ? ahead : 0,
 		...(place.name ? { name: place.name } : {}),
 		event: event?.name ?? '',
+		...(event?.logo ? { logo: event.logo } : {}),
+		...(event?.byline ? { byline: event.byline } : {}),
 		// A place means nothing once its event is over.
 		over: core.activeEventId !== place.eventId,
 		...(core.theme ? { theme: core.theme } : {})

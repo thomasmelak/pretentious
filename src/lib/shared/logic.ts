@@ -238,7 +238,8 @@ export function publicMenu(core: CoreState): PublicMenu {
 					name: event.name,
 					date: event.date,
 					...(event.openBar ? { openBar: true } : {}),
-					...(event.logo ? { logo: event.logo } : {})
+					...(event.logo ? { logo: event.logo } : {}),
+					...(event.byline ? { byline: event.byline } : {})
 				}
 			: null,
 		items: event

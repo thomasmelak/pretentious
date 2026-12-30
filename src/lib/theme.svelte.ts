@@ -1,3 +1,4 @@
+import eclipseLogo from './assets/eclipse-logo.webp';
 import head from './assets/head.svg';
 import roseMark from './assets/rose-mark.svg';
 import type { ThemeId } from './shared/types.ts';
@@ -16,6 +17,8 @@ export interface Theme {
 	ground: 'dark' | 'light';
 	/** Browser chrome colour on phones. */
 	chrome: string;
+	/** The logo and line an event in this look wears until it is given its own. */
+	event?: { logo: { src: string; w: number; h: number }; byline: string };
 	/** Extra web fonts the look needs, or none. */
 	fonts?: string;
 }
@@ -29,6 +32,18 @@ export const THEMES: Record<ThemeId, Theme> = {
 		mark: head,
 		ground: 'dark',
 		chrome: '#2C331C'
+	},
+	eclipse: {
+		id: 'eclipse',
+		brand: 'peacock',
+		label: 'Eclipse',
+		name: 'The Pretentious Peacock',
+		mark: head,
+		ground: 'dark',
+		chrome: '#070503',
+		event: { logo: { src: eclipseLogo, w: 720, h: 266 }, byline: 'Elixirs by Pretentious Peacock' },
+		fonts:
+			'https://fonts.googleapis.com/css2?family=Anton&family=Familjen+Grotesk:ital,wght@0,400..700;1,400..700&display=swap'
 	},
 	rosebar: {
 		id: 'rosebar',
@@ -104,7 +119,7 @@ function paint(theme: Theme) {
 	for (const link of document.querySelectorAll<HTMLLinkElement>('link[data-icon]')) {
 		link.dataset.house ??= link.getAttribute('href') ?? '';
 		const own = link.dataset.house.replace(/[^/]*$/, `${theme.brand}/${link.dataset.icon}`);
-		link.setAttribute('href', theme.id === 'peacock' ? link.dataset.house : own);
+		link.setAttribute('href', theme.brand === 'peacock' ? link.dataset.house : own);
 	}
 	if (theme.fonts && !document.querySelector(`link[href="${theme.fonts}"]`)) {
 		const link = document.createElement('link');

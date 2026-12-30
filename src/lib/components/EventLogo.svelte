@@ -1,31 +1,30 @@
-<!-- An event's own logo, kept compact whatever its shape. -->
+<!-- A logo kept compact whatever its shape. -->
 <script lang="ts">
-	import { BASE } from '#lib/api.ts';
-	import type { EventLogo } from '#lib/shared/types.ts';
 	import { theme } from '#lib/theme.svelte.ts';
+	import type { EventLogo } from '#lib/shared/types.ts';
 
-	let { logo, name }: { logo: EventLogo; name: string } = $props();
+	let { src, w, h, ink, name }: { src: string; name: string } & Omit<EventLogo, 'id'> = $props();
 
 	// Wide and square logos get about the same area, so neither shouts.
 	const AREA = 9_500;
 	const width = $derived.by(() => {
-		const ratio = logo.w / logo.h;
+		const ratio = w / h;
 		return Math.round(Math.min(Math.sqrt(AREA * ratio), 210, 84 * ratio));
 	});
 	/** Ink the colour of the page would vanish, so it gets a backing. */
-	const backed = $derived(logo.ink === theme.current.ground);
+	const backed = $derived(ink === theme.current.ground);
 	let failed = $state('');
 </script>
 
-{#if failed !== logo.id}
+{#if failed !== src}
 	<img
-		class={backed ? `on-${logo.ink === 'dark' ? 'light' : 'dark'}` : ''}
-		src={`${BASE}/api/logo/${logo.id}`}
+		class={backed ? `on-${ink === 'dark' ? 'light' : 'dark'}` : ''}
+		{src}
 		alt={`${name} logo`}
-		width={logo.w}
-		height={logo.h}
+		width={w}
+		height={h}
 		style:width={`${width}px`}
-		onerror={() => (failed = logo.id)}
+		onerror={() => (failed = src)}
 	/>
 {/if}
 
