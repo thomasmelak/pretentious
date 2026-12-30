@@ -11,6 +11,7 @@ const CODE_KEY = 'pp-table-code';
 const DEVICE_KEY = 'pp-device';
 const ORDERS_KEY = 'pp-my-orders';
 const PLACE_KEY = 'pp-my-place';
+const ROUND_KEY = 'pp-round';
 /** A scanned code is kept for one night out. */
 const CODE_HOURS = 12;
 /** So are the orders placed with it. */
@@ -114,6 +115,17 @@ class Guest {
 		// Held at another event than the code just scanned.
 		if (p.eventId && this.code && readCode(this.code)?.eventId !== p.eventId) return null;
 		return placeLink(p.id, p.key);
+	}
+
+	/** Drinks picked but not sent, for the menu to carry on from. Only kept on this phone. */
+	keepRound(event: string | undefined, round: Record<string, number>) {
+		write(ROUND_KEY, { event, round });
+	}
+
+	/** The drinks picked so far at this event. */
+	savedRound(event: string | undefined): Record<string, number> {
+		const saved = read<{ event?: string; round?: Record<string, number> } | null>(ROUND_KEY, null);
+		return (saved?.event === event && saved?.round) || {};
 	}
 
 	keyOf(id: string): string | null {

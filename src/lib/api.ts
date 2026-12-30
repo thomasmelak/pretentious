@@ -10,6 +10,7 @@ import type {
 	Payment,
 	Place,
 	PlaceInput,
+	PlaceOrderInput,
 	PlaceStatus,
 	PlaceView,
 	PublicMenu
@@ -57,13 +58,19 @@ export const api = {
 	holdPlace: (input: PlaceInput) => call<{ place: PlaceView; key: string }>('/guest/places', { body: input }),
 	placeView: (id: string, key: string) => call<{ place: PlaceView }>('/guest/place', { body: { id, key } }),
 	placeLeave: (id: string, key: string) => call<{ place: PlaceView }>('/guest/place/leave', { body: { id, key } }),
+	/** A called guest's order. Sending it twice makes one order. */
+	placeOrder: (input: PlaceOrderInput) => call<{ place: PlaceView }>('/guest/place/order', { body: input }),
+	placeOrderCancel: (id: string, key: string) =>
+		call<{ place: PlaceView }>('/guest/place/order/cancel', { body: { id, key } }),
 	placePush: (id: string, key: string, endpoint: string) =>
 		call<{ ok: true }>('/guest/place/push', { body: { id, key, endpoint } }),
 	placeStatus: (pin: string, id: string, status: PlaceStatus) =>
 		call<{ place: Place }>('/places/status', { pin, body: { id, status } }),
 	/** A fresh private link to a guest's place, to move it to another phone. */
 	placeMove: (pin: string, id: string) => call<{ key: string }>('/places/move', { pin, body: { id } }),
-	placeAdd: (pin: string, name: string) => call<{ place: Place }>('/places/add', { pin, body: { name } }),
+	/** With `first`, a guest with nobody in front of them is called straight away. */
+	placeAdd: (pin: string, name: string, first = false) =>
+		call<{ place: Place }>('/places/add', { pin, body: { name, first } }),
 	tableCodes: (pin: string, eventId: string, tables: string[]) =>
 		call<{ codes: { table: string; code: string }[] }>('/guest/codes', { pin, body: { eventId, tables } }),
 	login: (pin: string) => call<{ ok: true }>('/login', { pin, body: {} }),
@@ -77,5 +84,5 @@ export const api = {
 	voidOrder: (pin: string, id: string, voided: boolean, noShow = false) =>
 		call<{ order: Order }>('/orders/void', { pin, body: { id, voided, noShow } }),
 	orderStatus: (pin: string, id: string, status: OrderStatus, payment?: Payment) =>
-		call<{ order: Order }>('/orders/status', { pin, body: { id, status, payment } })
+		call<{ order: Order; place?: Place | null }>('/orders/status', { pin, body: { id, status, payment } })
 };

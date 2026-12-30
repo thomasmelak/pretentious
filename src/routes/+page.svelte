@@ -4,7 +4,7 @@
 	import { fade, fly, scale, slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
-	import { botCheck, guest, orderLink } from '#lib/guest.svelte.ts';
+	import { botCheck, guest, orderLink, placeLink } from '#lib/guest.svelte.ts';
 	import { GUEST_LIMITS, NAME_MAX } from '#lib/shared/guest.ts';
 	import EventMark from '#lib/components/EventMark.svelte';
 	import FlavourChart from '#lib/components/FlavourChart.svelte';
@@ -80,7 +80,6 @@
 	let choosing = $state(false);
 
 	// Ordering from the guest's own phone: only with a table code, checked by the server.
-	const ROUND_KEY = 'pp-round';
 	let round = $state<Record<string, number>>({});
 	let roundDialog = $state<HTMLDialogElement>();
 	let guestName = $state('');
@@ -95,8 +94,10 @@
 
 	const ordering = $derived(menu?.ordering);
 	const canQueue = $derived(Boolean(menu?.queue));
-	const canOrder = $derived(Boolean(ordering?.ok && !ordering.queue));
-	const table = $derived(ordering?.ok ? ordering.table : '');
+	/** This phone's number has been called: only now can it order, on the strength of its place. */
+	const turn = $derived(menu?.queue && guest.resume && guest.place?.view?.choose ? guest.place.view : null);
+	const canOrder = $derived(Boolean(turn || (ordering?.ok && !ordering.queue)));
+	const table = $derived(!turn && ordering?.ok ? ordering.table : '');
 	const roundLines = $derived(
 		(menu?.items ?? []).filter((i) => round[i.id] > 0).map((item) => ({ item, qty: round[item.id] }))
 	);
@@ -149,7 +150,7 @@
 		const previous = menu;
 		menu = next;
 		theme.use(next.theme);
-		if (!previous) restoreRound(next);
+		if (!previous) round = guest.savedRound(next.event?.name);
 		if (previous && previous.event?.name === next.event?.name) {
 			announce(menuChanges(previous, next));
 		}
@@ -169,22 +170,8 @@
 	}
 
 	// A guest's order is only kept on their own phone, for the event they started it at.
-	function restoreRound(first: PublicMenu) {
-		try {
-			const saved = JSON.parse(localStorage.getItem(ROUND_KEY) ?? 'null');
-			if (saved?.event === first.event?.name && saved.round) round = saved.round;
-		} catch {
-			// Nothing saved, or storage is unavailable.
-		}
-	}
 	$effect(() => {
-		if (!menu) return;
-		const saved = JSON.stringify({ event: menu.event?.name, round: $state.snapshot(round) });
-		try {
-			localStorage.setItem(ROUND_KEY, saved);
-		} catch {
-			// Private windows may refuse. The order still works until the page closes.
-		}
+		if (menu) guest.keepRound(menu.event?.name, $state.snapshot(round));
 	});
 
 	// Lift the toasts clear of the order tray.
@@ -219,7 +206,9 @@
 
 	async function send(e: SubmitEvent) {
 		e.preventDefault();
-		if (!guest.code || sending || roundCount === 0) return;
+		if (sending || roundCount === 0) return;
+		if (turn) return sendForPlace();
+		if (!guest.code) return;
 		const honeypot = (e.currentTarget as HTMLFormElement).elements.namedItem('website') as HTMLInputElement | null;
 		sending = true;
 		sendError = '';
@@ -240,6 +229,26 @@
 		} catch (err) {
 			sendError = err instanceof Error ? err.message : 'That did not go through. Try again.';
 			resetCheck?.();
+		} finally {
+			sending = false;
+		}
+	}
+
+	/** Called from the queue: the order goes to the bar under the number this phone holds. */
+	async function sendForPlace() {
+		if (!guest.place) return;
+		const { id, key } = guest.place;
+		sending = true;
+		sendError = '';
+		try {
+			const lines = roundLines.map((l) => ({ recipeId: l.item.id, qty: l.qty }));
+			const { place } = await api.placeOrder({ id, key, lines });
+			guest.rememberPlace(place, key);
+			round = {};
+			roundDialog?.close();
+			goto(placeLink(id, key));
+		} catch (err) {
+			sendError = err instanceof Error ? err.message : 'That did not go through. Try again.';
 		} finally {
 			sending = false;
 		}
@@ -374,7 +383,11 @@
 			{/if}
 			{#if canOrder}
 				<p class="ordering">
-					{table ? `Ordering for ${table}.` : 'Order here, collect at the bar.'} Tap + to add a drink.
+					{turn
+						? `Number ${turn.number}, it is your turn.`
+						: table
+							? `Ordering for ${table}.`
+							: 'Order here, collect at the bar.'} Tap + to add a drink{turn ? ', then send your order' : ''}.
 				</p>
 			{:else if ordering && !ordering.ok && !canQueue}
 				<p class="ordering off">{ordering.reason}</p>
@@ -613,7 +626,7 @@
 
 <dialog bind:this={roundDialog} aria-labelledby="round-title">
 	<form onsubmit={send}>
-		<p class="eyebrow">{table ? `For ${table}` : 'Collect at the bar'}</p>
+		<p class="eyebrow">{turn ? `Number ${turn.number}` : table ? `For ${table}` : 'Collect at the bar'}</p>
 		<h2 id="round-title">Your order</h2>
 		<ul>
 			{#each roundLines as line (line.item.id)}
@@ -651,16 +664,20 @@
 				<label><input type="radio" bind:group={payment} value="cash" /> Cash</label>
 			</fieldset>
 		{/if}
-		<label class="name-field">
-			<span>{table ? 'A name' : 'A name for the bartender to call'} <i>(optional)</i></span>
-			<input bind:value={guestName} maxlength={NAME_MAX} autocomplete="nickname" placeholder={table ? 'So we find you' : 'Or just listen for your number'} />
-		</label>
+		{#if !turn}
+			<label class="name-field">
+				<span>{table ? 'A name' : 'A name for the bartender to call'} <i>(optional)</i></span>
+				<input bind:value={guestName} maxlength={NAME_MAX} autocomplete="nickname" placeholder={table ? 'So we find you' : 'Or just listen for your number'} />
+			</label>
+		{/if}
 		<!-- People never see this field. Bots fill it in. -->
 		<label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off" /></label>
 		<div bind:this={checkBox}></div>
 		{#if sendError}<p class="error" role="alert">{sendError}</p>{/if}
 		<p class="muted small">
-			{#if table}
+			{#if turn}
+				Come to the bar{openBar ? '' : ' to pay'} and show number {turn.number}. We make your drinks then.
+			{:else if table}
 				{openBar ? 'On the house. ' : ''}Your drinks come to {table}. We will tell you on this phone
 				when they are ready.
 			{:else}

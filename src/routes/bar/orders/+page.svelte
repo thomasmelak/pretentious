@@ -21,7 +21,7 @@
 	const sums = $derived(totals(orders));
 	const cur = $derived(bar.core.currency);
 	const openBar = $derived(Boolean(event?.openBar));
-	const ready = $derived(event ? queue(bar.orders, event.id, 'ready') : []);
+	const ready = $derived(event ? queue(bar.orders, event.id, 'ready').filter((o) => !o.guest?.place) : []);
 	const numbers = $derived(orderNumbers(bar.orders));
 
 	// Keep an eye on the bar so finished drinks show up quickly.

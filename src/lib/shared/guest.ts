@@ -7,7 +7,7 @@
  * the server limits how much one phone and one network can order (see GUEST_LIMITS), and
  * by default staff accept each guest order before it reaches the bartender.
  */
-import { activeEvent, buildOrder, orderNumbers } from './logic.ts';
+import { activeEvent, buildOrder, listNames, menuRows, orderNumbers } from './logic.ts';
 import type { BarEvent, CoreState, GuestOrderInput, GuestOrderView, Order, Ordering } from './types.ts';
 
 export const GUEST_LIMITS = {
@@ -154,7 +154,7 @@ export const cleanName = (name: unknown) =>
 /** Price a guest's order from the menu, inside the guest limits. */
 export function buildGuestOrder(
 	core: CoreState,
-	input: GuestOrderInput,
+	input: Pick<GuestOrderInput, 'payment' | 'lines' | 'name'>,
 	table: string,
 	id: string,
 	at: string
@@ -162,6 +162,9 @@ export function buildGuestOrder(
 	const event = activeEvent(core);
 	if (!event) throw new Error('No event is being poured right now.');
 	const order = buildOrder(core, { eventId: event.id, payment: input.payment, lines: input.lines }, id, at);
+	const off = new Set(menuRows(core, event).filter((r) => !r.available).map((r) => r.recipe.id));
+	const gone = order.lines.filter((l) => off.has(l.recipeId)).map((l) => l.name);
+	if (gone.length) throw new Error(`Sorry, we just ran out of ${listNames(gone)}. Pick something else.`);
 	const drinks = order.lines.reduce((n, l) => n + l.qty, 0);
 	if (drinks > GUEST_LIMITS.drinksPerOrder) {
 		throw new Error(`Up to ${GUEST_LIMITS.drinksPerOrder} drinks an order, please. Order bigger rounds at the bar.`);
@@ -226,5 +229,5 @@ export function alertText(view: Pick<GuestOrderView, 'number' | 'status' | 'decl
 /** Where a guest order goes and who for, for staff: "Table 4 · Sam", or "Bar pickup". */
 export function whoFor(order: Pick<Order, 'guest'>): string {
 	if (!order.guest) return '';
-	return [order.guest.table || 'Bar pickup', order.guest.name].filter(Boolean).join(' · ');
+	return [order.guest.table || (order.guest.place ? 'From the queue' : 'Bar pickup'), order.guest.name].filter(Boolean).join(' · ');
 }
