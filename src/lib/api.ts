@@ -1,5 +1,6 @@
 import type {
 	CoreState,
+	EventLogo,
 	GuestOrderInput,
 	GuestOrderView,
 	Op,
@@ -68,6 +69,9 @@ export const api = {
 	login: (pin: string) => call<{ ok: true }>('/login', { pin, body: {} }),
 	state: (pin: string) => call<{ core: CoreState; orders: Order[]; places?: Place[] }>('/state', { pin }),
 	op: (pin: string, op: Op) => call<{ core: CoreState }>('/ops', { pin, body: { op } }),
+	/** `data` is the picture as base64. */
+	eventLogo: (pin: string, eventId: string, logo: Omit<EventLogo, 'id'> & { data: string }) =>
+		call<{ core: CoreState }>('/events/logo', { pin, body: { eventId, ...logo } }),
 	order: (pin: string, input: OrderInput) =>
 		call<{ order: Order }>('/orders', { pin, body: input }),
 	voidOrder: (pin: string, id: string, voided: boolean, noShow = false) =>

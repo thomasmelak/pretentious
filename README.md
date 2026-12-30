@@ -120,6 +120,18 @@ What keeps it from being abused (`src/lib/shared/guest.ts`, `worker/index.ts`):
   only; no addresses are stored.
 - A hidden field that only bots fill in, and Cloudflare Turnstile when it is set up.
 
+## Event logos
+
+An event's menu page has an "Event logo" card. The logo sits under the bar's own at the top of
+the guest menu. The browser trims, shrinks and re-encodes the picture before uploading it
+(`src/lib/logo.ts`), so SVGs are stored as plain pictures. A mostly dark logo gets a light backing
+on a dark look, and the other way round. Pictures live in the `event_logos` table and are served
+from `/api/logo/<id>`.
+
+The Eclipse look brings the festival's logo with it, and "Elixirs by Pretentious Peacock" as a
+plain line of text. An event's own logo and line replace them. The bar's logo is left out of that
+look: its guidelines rule out effects, patterns and grounds other than the brand's own.
+
 ## Shots
 
 Any drink on an event's menu can also be sold as a shot: tick "Also sell as a shot" under it

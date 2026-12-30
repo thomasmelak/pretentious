@@ -5,10 +5,12 @@
 	import { page } from '$app/state';
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
+	import EventMark from '#lib/components/EventMark.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
 	import PriceEdit from '#lib/components/PriceEdit.svelte';
 	import { money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
+	import { theme } from '#lib/theme.svelte.ts';
 	import { drinkCost, menuBudget, menuRows, missing, pourCost, SHOT_ML, SHOT_RANGE } from '#lib/shared/logic.ts';
 	import { holdMinutes } from '#lib/shared/guest.ts';
 	import type { GuestMode } from '#lib/shared/types.ts';
@@ -143,6 +145,30 @@
 		toasts.push('Details saved.', 'ok');
 	}
 
+	let uploading = $state(false);
+
+	async function uploadLogo(field: HTMLInputElement) {
+		const file = field.files?.[0];
+		// Cleared so that picking the same file again still counts as a change.
+		field.value = '';
+		if (!event || !file || uploading) return;
+		uploading = true;
+		if (await bar.setLogo(event.id, file)) toasts.push('Logo saved. Guests see it at the top of the menu.', 'ok');
+		else toasts.push(bar.error, 'out');
+		uploading = false;
+	}
+
+	async function saveByline(e: SubmitEvent) {
+		e.preventDefault();
+		if (!event) return;
+		const byline = String(new FormData(e.currentTarget as HTMLFormElement).get('byline') ?? '');
+		if (await bar.dispatch({ type: 'event.byline', id: event.id, byline })) toasts.push('Line saved.', 'ok');
+	}
+
+	async function removeLogo() {
+		if (event && (await bar.dispatch({ type: 'event.logo', id: event.id, logo: null }))) toasts.push('Logo removed.', 'ok');
+	}
+
 	function addAll() {
 		if (!event) return;
 		const items = makeable.map((c) => ({ recipeId: c.recipe.id, price: c.recipe.price }));
@@ -182,6 +208,39 @@
 		<label>Date <input name="date" type="date" value={event.date} /></label>
 		<button class="btn">Save details</button>
 	</form>
+
+	<section class="card logo" aria-label="Event logo">
+		{#if event.logo || theme.current.event}
+			<div class="shown"><EventMark {...event} /></div>
+		{/if}
+		<div class="about">
+			<b>Event logo</b>
+			<span class="muted">
+				{event.logo || theme.current.event
+					? 'Guests see it like this, at the top of the menu.'
+					: 'Shown at the top of the guest menu, under the bar’s own. PNG or SVG with a clear background looks best.'}
+			</span>
+		</div>
+		<div class="row">
+			<label class="btn small" class:busy={uploading}>
+				{uploading ? 'Uploading…' : event.logo || theme.current.event ? 'Replace' : 'Add a logo'}
+				<input
+					type="file"
+					accept="image/png,image/jpeg,image/svg+xml,image/webp"
+					disabled={uploading}
+					onchange={(e) => uploadLogo(e.currentTarget)}
+				/>
+			</label>
+			{#if event.logo}<button class="btn small quiet" onclick={removeLogo} disabled={uploading}>Remove</button>{/if}
+		</div>
+		{#if theme.current.event}<form class="byline" onsubmit={saveByline}>
+			<label>
+				Line under it
+				<input name="byline" value={event.byline ?? ''} maxlength="60" placeholder={theme.current.event.byline} />
+			</label>
+			<button class="btn small">Save line</button>
+		</form>{/if}
+	</section>
 
 	<label class="card open-bar" class:on={event.openBar}>
 		<input
@@ -550,6 +609,61 @@
 {/if}
 
 <style>
+	.logo {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 14px 20px;
+		margin-top: 12px;
+	}
+	.logo .about {
+		flex: 1 1 220px;
+		display: grid;
+		gap: 4px;
+	}
+	.logo .about b {
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--gilt);
+	}
+	.logo .shown {
+		flex: 0 1 230px;
+	}
+	.byline {
+		flex: 1 1 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 10px;
+	}
+	.byline label {
+		flex: 1 1 250px;
+	}
+	.byline .btn {
+		min-height: 44px;
+	}
+	.logo label.btn {
+		position: relative;
+		cursor: pointer;
+	}
+	/* The button is the label; the file field covers it unseen, so the keyboard still reaches it. */
+	.logo .btn input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		min-height: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.logo label.btn:focus-within {
+		outline: 2px solid var(--gilt);
+		outline-offset: 2px;
+	}
+	.logo .busy {
+		opacity: 0.6;
+	}
 	.modes {
 		margin: 0;
 		display: grid;

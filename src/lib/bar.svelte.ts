@@ -8,6 +8,7 @@ import {
 	suggest
 } from './shared/logic.ts';
 import { applyOp } from './shared/reducer.ts';
+import { prepareLogo } from './logo.ts';
 import type { CoreState, Op, Order, OrderInput, OrderStatus, Payment, Place, PlaceStatus } from './shared/types.ts';
 
 const PIN_KEY = 'pp-bar-pin';
@@ -209,6 +210,22 @@ class Bar {
 			this.#pending--;
 			await this.#recover(err);
 			return null;
+		}
+	}
+
+	/** Give an event a logo from a picture file, in place of any it had. */
+	async setLogo(eventId: string, file: File): Promise<boolean> {
+		this.#pending++;
+		try {
+			const { core } = await api.eventLogo(this.#pin, eventId, await prepareLogo(file));
+			this.#pending--;
+			if (this.#pending === 0) this.core = core;
+			this.error = '';
+			return true;
+		} catch (err) {
+			this.#pending--;
+			await this.#recover(err);
+			return false;
 		}
 	}
 

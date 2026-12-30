@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.ts';
 	import { alertsSupported, chime, enableAlerts, guest, needsHomeScreen, notifyHere, placeLink } from '#lib/guest.svelte.ts';
+	import EventMark from '#lib/components/EventMark.svelte';
 	import { calm } from '#lib/motion.ts';
 	import { isHeld, NEARLY, placeAlert, placeText } from '#lib/shared/places.ts';
 	import type { PlaceView } from '#lib/shared/types.ts';
@@ -113,7 +114,10 @@
 
 <main class="wrap place">
 	{#if place}
-		<p class="eyebrow">{place.event}{place.name ? ` · for ${place.name}` : ''}</p>
+		<div>
+			<EventMark name={place.event} logo={place.logo} byline={place.byline} />
+			<p class="eyebrow">{place.event}{place.name ? ` · for ${place.name}` : ''}</p>
+		</div>
 		<div class="ticket" class:nearly class:called class:done={!held}>
 			<span class="eyebrow">Your number</span>
 			<span class="number">{place.number}</span>
