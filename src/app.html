@@ -23,7 +23,7 @@
 				if (look && look !== 'peacock') {
 					document.documentElement.dataset.theme = look;
 					// Its own tab icon too, from a folder named after its brand (rosebar-light uses rosebar/).
-					if (look.indexOf('rosebar') === 0) document.querySelectorAll('link[data-icon]').forEach(function (link) {
+					document.querySelectorAll('link[data-icon]').forEach(function (link) {
 						link.dataset.house = link.getAttribute('href');
 						link.setAttribute('href', link.dataset.house.replace(/[^/]*$/, look.split('-')[0] + '/' + link.dataset.icon));
 					});

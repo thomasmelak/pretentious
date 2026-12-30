@@ -210,7 +210,7 @@
 	</form>
 
 	<section class="card logo" aria-label="Event logo">
-		{#if event.logo || event.byline || theme.current.event}
+		{#if event.logo || theme.current.event}
 			<div class="shown"><EventMark {...event} /></div>
 		{/if}
 		<div class="about">
@@ -233,13 +233,13 @@
 			</label>
 			{#if event.logo}<button class="btn small quiet" onclick={removeLogo} disabled={uploading}>Remove</button>{/if}
 		</div>
-		<form class="byline" onsubmit={saveByline}>
+		{#if theme.current.event}<form class="byline" onsubmit={saveByline}>
 			<label>
 				Line under it
-				<input name="byline" value={event.byline ?? ''} maxlength="60" placeholder={theme.current.event?.byline ?? 'Elixirs by Pretentious Peacock'} />
+				<input name="byline" value={event.byline ?? ''} maxlength="60" placeholder={theme.current.event.byline} />
 			</label>
 			<button class="btn small">Save line</button>
-		</form>
+		</form>{/if}
 	</section>
 
 	<label class="card open-bar" class:on={event.openBar}>

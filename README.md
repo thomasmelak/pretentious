@@ -125,8 +125,9 @@ the guest menu. The browser trims, shrinks and re-encodes the picture before upl
 on a dark look, and the other way round. Pictures live in the `event_logos` table and are served
 from `/api/logo/<id>`.
 
-The line under the logo is set on the same card. The Eclipse look brings the festival's logo and
-"Elixirs by Pretentious Peacock" with it; an event's own logo and line replace them.
+The Eclipse look brings the festival's logo with it, and "Elixirs by Pretentious Peacock" as a
+plain line of text. An event's own logo and line replace them. The bar's logo is left out of that
+look: its guidelines rule out effects, patterns and grounds other than the brand's own.
 
 ## Shots
 

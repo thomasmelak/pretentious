@@ -34,9 +34,9 @@ test('empty edges are found', () => {
 });
 
 test('the line under the logo reaches the menu and the queue, and clears', () => {
-	const set = applyOp(core, { type: 'event.byline', id: 'ev1', byline: '  Elixirs by us ' });
-	expect(publicMenu(set).event?.byline).toBe('Elixirs by us');
+	const set = applyOp(core, { type: 'event.byline', id: 'ev1', byline: '  Elixirs by ' });
+	expect(publicMenu(set).event?.byline).toBe('Elixirs by');
 	const place = { id: 'p1', eventId: 'ev1', number: 1, at: '', status: 'waiting' as const };
-	expect(placeView(place, 0, set).byline).toBe('Elixirs by us');
+	expect(placeView(place, 0, set).byline).toBe('Elixirs by');
 	expect(applyOp(set, { type: 'event.byline', id: 'ev1', byline: ' ' }).events[0]).not.toHaveProperty('byline');
 });

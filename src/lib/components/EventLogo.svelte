@@ -34,7 +34,7 @@
 		box-sizing: content-box;
 		max-width: calc(100% - 28px);
 		height: auto;
-		margin: 12px auto 4px;
+		margin: 16px auto 4px;
 	}
 	.on-light,
 	.on-dark {

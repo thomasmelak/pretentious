@@ -109,7 +109,7 @@ export interface BarEvent {
 	 */
 	holdMinutes?: number;
 	logo?: EventLogo;
-	/** The line under the logo, such as "Elixirs by Pretentious Peacock". */
+	/** Who pours, such as "Elixirs by Pretentious Peacock", in looks made for a partner's event. */
 	byline?: string;
 }
 
@@ -347,7 +347,7 @@ export type Op =
 	| { type: 'event.holdMinutes'; id: string; minutes: number }
 	/** Point an event at an uploaded picture, or take its logo away (null). */
 	| { type: 'event.logo'; id: string; logo: EventLogo | null }
-	/** The line under the logo. Empty goes back to the look's own, if it has one. */
+	/** The line saying who pours. Empty goes back to the look's own, if it has one. */
 	| { type: 'event.byline'; id: string; byline: string }
 	| { type: 'menu.add'; eventId: string; items: MenuItem[] }
 	| { type: 'menu.remove'; eventId: string; recipeId: string }

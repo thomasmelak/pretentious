@@ -173,8 +173,12 @@
 				<label class="look-pick" class:on={look === l.id}>
 					<input type="radio" name="look" checked={look === l.id} onchange={() => setLook(l.id)} />
 					<span class="swatch" style:background={l.ground} style:color={l.ink} aria-hidden="true">
-						<img src={THEMES[l.id].mark} alt="" width="30" height="30" />
-						<span>Aa</span>
+						{#if THEMES[l.id].event}
+							<img class="partner" src={THEMES[l.id].event?.logo.src} alt="" />
+						{:else}
+							<img src={THEMES[l.id].mark} alt="" width="30" height="30" />
+							<span>Aa</span>
+						{/if}
 					</span>
 					<span>{THEMES[l.id].label}</span>
 				</label>
@@ -184,6 +188,10 @@
 </section>
 
 <style>
+	.partner {
+		width: 62px;
+		height: auto;
+	}
 	.new {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
