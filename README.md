@@ -79,7 +79,7 @@ build it with `VITE_API_URL` pointing at the Worker.
 
 ## Guests ordering from their phones
 
-Switch on "Guests order from their phones" on an event's menu page and make the
+Choose "Order from their phones" on an event's menu page and make the
 ordering code there. Leave the tables box empty for one code for the whole bar (for an
 event without tables, such as a beach bar): guests collect their drinks at the bar by
 order number. Or list tables for one code each, and drinks are brought to the table.
@@ -103,6 +103,19 @@ What keeps it from being abused (`src/lib/shared/guest.ts`, `worker/index.ts`):
   whole crowd shares it). Phones and networks are counted by keyed hash
   only; no addresses are stored.
 - A hidden field that only bots fill in, and Cloudflare Turnstile when it is set up.
+
+## Guests holding a place in the queue
+
+On an event's menu page, "What guests can do with the code" chooses between ordering from
+the phone (above), only looking at the menu, and holding a place in the queue. With the
+queue on, a guest who scans the code gets a number, and their page says how many are ahead
+and when it is their turn. They choose and pay at the bar. The code is the same one, so
+switching between the two does not void printed codes.
+
+Staff call the next number from the Bartender or Orders screen, then mark it Served or Not
+here. A guest without a phone can be given a number there too. A phone holds one place at a
+time, and asking again after a lost connection returns the same place. The rules are in
+`src/lib/shared/places.ts`.
 
 ## How availability works
 

@@ -8,7 +8,7 @@ import {
 	suggest
 } from './shared/logic.ts';
 import { applyOp } from './shared/reducer.ts';
-import type { CoreState, Op, Order, OrderInput, OrderStatus, Payment } from './shared/types.ts';
+import type { CoreState, Op, Order, OrderInput, OrderStatus, Payment, Place, PlaceStatus } from './shared/types.ts';
 
 const PIN_KEY = 'pp-bar-pin';
 const POLL_MS = 10_000;
@@ -18,6 +18,8 @@ class Bar {
 	status = $state<'loading' | 'signed-out' | 'ready'>('loading');
 	core = $state<CoreState>(emptyCore());
 	orders = $state<Order[]>([]);
+	/** The live event's queue of guests holding a place. */
+	places = $state<Place[]>([]);
 	error = $state('');
 
 	ingredients = $derived(allIngredients(this.core));
@@ -69,6 +71,7 @@ class Bar {
 		this.status = 'signed-out';
 		this.core = emptyCore();
 		this.orders = [];
+		this.places = [];
 	}
 
 	#ready() {
@@ -84,10 +87,11 @@ class Bar {
 	}
 
 	async refresh() {
-		const { core, orders } = await api.state(this.#pin);
+		const { core, orders, places } = await api.state(this.#pin);
 		if (this.#pending > 0) return;
 		this.core = core;
 		this.orders = orders;
+		this.places = places ?? [];
 	}
 
 	/** Apply a change straight away, then confirm it with the server. */
@@ -169,6 +173,38 @@ class Bar {
 	/** Turn a guest's order down. They are told on their phone. */
 	async decline(order: Order) {
 		await this.setVoided(order, true);
+	}
+
+	/** Move a guest's place along: call them to the bar, serve them, or skip them. */
+	async setPlace(place: Place, status: PlaceStatus): Promise<boolean> {
+		this.#pending++;
+		try {
+			const res = await api.placeStatus(this.#pin, place.id, status);
+			this.#pending--;
+			this.places = this.places.map((p) => (p.id === place.id ? res.place : p));
+			this.error = '';
+			return true;
+		} catch (err) {
+			this.#pending--;
+			await this.#recover(err);
+			return false;
+		}
+	}
+
+	/** Give a number to a guest who has no phone with them. */
+	async addPlace(name: string): Promise<Place | null> {
+		this.#pending++;
+		try {
+			const { place } = await api.placeAdd(this.#pin, name);
+			this.#pending--;
+			this.places = [...this.places, place];
+			this.error = '';
+			return place;
+		} catch (err) {
+			this.#pending--;
+			await this.#recover(err);
+			return null;
+		}
 	}
 
 	/** Signed links for an event's table QR codes, one per table. */

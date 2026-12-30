@@ -7,6 +7,10 @@ import type {
 	OrderInput,
 	OrderStatus,
 	Payment,
+	Place,
+	PlaceInput,
+	PlaceStatus,
+	PlaceView,
 	PublicMenu
 } from './shared/types.ts';
 
@@ -49,10 +53,18 @@ export const api = {
 		call<{ order: GuestOrderView }>('/guest/order/cancel', { body: { id, key } }),
 	guestPush: (id: string, key: string, endpoint: string) =>
 		call<{ ok: true }>('/guest/order/push', { body: { id, key, endpoint } }),
+	holdPlace: (input: PlaceInput) => call<{ place: PlaceView; key: string }>('/guest/places', { body: input }),
+	placeView: (id: string, key: string) => call<{ place: PlaceView }>('/guest/place', { body: { id, key } }),
+	placeLeave: (id: string, key: string) => call<{ place: PlaceView }>('/guest/place/leave', { body: { id, key } }),
+	placePush: (id: string, key: string, endpoint: string) =>
+		call<{ ok: true }>('/guest/place/push', { body: { id, key, endpoint } }),
+	placeStatus: (pin: string, id: string, status: PlaceStatus) =>
+		call<{ place: Place }>('/places/status', { pin, body: { id, status } }),
+	placeAdd: (pin: string, name: string) => call<{ place: Place }>('/places/add', { pin, body: { name } }),
 	tableCodes: (pin: string, eventId: string, tables: string[]) =>
 		call<{ codes: { table: string; code: string }[] }>('/guest/codes', { pin, body: { eventId, tables } }),
 	login: (pin: string) => call<{ ok: true }>('/login', { pin, body: {} }),
-	state: (pin: string) => call<{ core: CoreState; orders: Order[] }>('/state', { pin }),
+	state: (pin: string) => call<{ core: CoreState; orders: Order[]; places?: Place[] }>('/state', { pin }),
 	op: (pin: string, op: Op) => call<{ core: CoreState }>('/ops', { pin, body: { op } }),
 	order: (pin: string, input: OrderInput) =>
 		call<{ order: Order }>('/orders', { pin, body: input }),

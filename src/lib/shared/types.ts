@@ -75,6 +75,11 @@ export interface BarEvent {
 	expect?: number;
 	/** Guests can order from their own phones by scanning the event's table codes. */
 	guestOrders?: boolean;
+	/**
+	 * With guestOrders: the code only holds a place in the queue. Guests get a number, are told
+	 * when it is their turn, and order at the bar.
+	 */
+	queueOnly?: boolean;
 	/** Guest orders go straight into the queue instead of waiting for staff to accept them. */
 	autoAccept?: boolean;
 	/** Bumped to retire every table code printed so far. */
@@ -215,12 +220,50 @@ export interface GuestOrderView {
 	theme?: ThemeId;
 }
 
+/** What an event's code lets guests do: nothing, hold a place in the queue, or order. */
+export type GuestMode = 'off' | 'queue' | 'order';
+
+/**
+ * A place in the queue: waiting, called to the bar, served, skipped (called, but nobody
+ * came), or given up by the guest.
+ */
+export type PlaceStatus = 'waiting' | 'called' | 'served' | 'skipped' | 'left';
+
+export interface Place {
+	id: string;
+	eventId: string;
+	number: number;
+	/** ISO timestamp. */
+	at: string;
+	status: PlaceStatus;
+	calledAt?: string;
+	name?: string;
+}
+
+/** What a guest sends to hold a place. */
+export type PlaceInput = Pick<GuestOrderInput, 'code' | 'name' | 'device' | 'check' | 'website'>;
+
+/** What a guest can see of their own place. */
+export interface PlaceView {
+	id: string;
+	number: number;
+	at: string;
+	status: PlaceStatus;
+	/** How many are still waiting in front of them. */
+	ahead: number;
+	name?: string;
+	event: string;
+	/** The event is no longer the live one. */
+	over: boolean;
+	theme?: ThemeId;
+}
+
 /** The looks a bar can wear. `peacock` is the house look; the others are demos. */
 export const THEME_IDS = ['peacock', 'rosebar', 'rosebar-light'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
-/** Whether the code a guest scanned lets them order right now. */
-export type Ordering = { ok: true; table: string; holdMinutes: number } | { ok: false; reason: string };
+/** Whether the code a guest scanned lets them order right now, or with `queue`, hold a place. */
+export type Ordering = { ok: true; table: string; holdMinutes: number; queue?: true } | { ok: false; reason: string };
 
 /** What a guest sees: only drinks that can be made right now. */
 export interface PublicMenu {
@@ -269,6 +312,7 @@ export type Op =
 	| { type: 'event.openBar'; id: string; open: boolean }
 	| { type: 'event.expect'; id: string; drinks: number }
 	| { type: 'event.guestOrders'; id: string; on: boolean }
+	| { type: 'event.guestMode'; id: string; mode: GuestMode }
 	| { type: 'event.autoAccept'; id: string; on: boolean }
 	/** Retire every table code printed for this event so far. */
 	| { type: 'event.retireCodes'; id: string }

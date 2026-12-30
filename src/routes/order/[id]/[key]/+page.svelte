@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.ts';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
-	import { alertsSupported, enableAlerts, guest, needsHomeScreen, notifyHere, orderLink } from '#lib/guest.svelte.ts';
+	import { alertsSupported, chime, enableAlerts, guest, needsHomeScreen, notifyHere, orderLink } from '#lib/guest.svelte.ts';
 	import { clock, money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
 	import { alertText } from '#lib/shared/guest.ts';
@@ -80,26 +80,6 @@
 			told = tag;
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 404) missing = err.message;
-		}
-	}
-
-	/** A short two-note chime, for a phone lying on the table with the page open. */
-	function chime() {
-		try {
-			const ctx = new AudioContext();
-			[0, 0.18].forEach((delay, i) => {
-				const osc = ctx.createOscillator();
-				const gain = ctx.createGain();
-				osc.frequency.value = i ? 1046.5 : 784;
-				gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
-				gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + delay + 0.02);
-				gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.5);
-				osc.connect(gain).connect(ctx.destination);
-				osc.start(ctx.currentTime + delay);
-				osc.stop(ctx.currentTime + delay + 0.55);
-			});
-		} catch {
-			// No sound, then. The page and the alert still say it.
 		}
 	}
 
