@@ -481,6 +481,9 @@ test('any drink can also be sold as a shot, with its own size and price', () => 
 	]);
 	const shot = publicMenu(core).items.find((i) => i.name === 'Tom Collins Shot')!;
 	assertEquals([shot.id, shot.price, shot.glass, shot.style], ['tom-collins~35', 300, 'Shot', 'Shot · 35 ml']);
+	assertEquals(shot.shot, { of: 'Tom Collins', ml: 35 });
+	assertEquals([...new Set(publicMenu(core).items.map((i) => i.category))], ['Drinks', 'Shots']);
+	assertEquals(publicMenu(core).items.find((i) => i.name === 'Tom Collins')!.shot, undefined);
 	// 60 + 22.5 + 22.5 ml without the soda, shrunk to 35.
 	assertEquals(shot.ingredients.map((i) => i.amount), ['20 ml', '7.5 ml', '7.5 ml']);
 

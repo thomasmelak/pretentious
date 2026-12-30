@@ -79,6 +79,14 @@
 			clearTicket();
 		}
 	}
+
+	/** Drinks first, then shots under their own heading. */
+	const sections = $derived(
+		[
+			{ label: '', rows: rows.filter((r) => !r.shot) },
+			{ label: 'Shots', rows: rows.filter((r) => r.shot) }
+		].filter((g) => g.rows.length)
+	);
 </script>
 
 <div class="page-head">
@@ -140,38 +148,41 @@
 		<section>
 			<div class="section-head"><h2>Menu</h2></div>
 			{#if rows.length}
-				<div class="tiles">
-					{#each rows as row (row.recipe.id)}
-						<button
-							class="tile"
-							class:rung={rung === row.recipe.id}
-							style:--drink={row.recipe.color ?? 'var(--gilt)'}
-							disabled={!row.available}
-							onclick={() => bump(row.recipe.id, 1)}
-							aria-label={row.available
-								? `Add ${row.recipe.name}`
-								: `${row.recipe.name} is unavailable`}
-						>
-							<GlassIcon
-								glass={row.recipe.glass}
-								size={30}
-								color={row.available ? row.recipe.color : undefined}
-								fizz={profileOf(row.recipe) === 'long'}
-							/>
-							<span class="name">{row.recipe.name}</span>
-							{#if row.available}
-								{#if !openBar}<span class="price">{money(row.price, cur)}</span>{/if}
-							{:else}
-								<span class="badge out">86'd</span>
-							{/if}
-							{#if t[row.recipe.id] > 0}
-								{#key t[row.recipe.id]}
-									<span class="count" in:fly={{ y: -8, duration: calm(200) }}>{t[row.recipe.id]}</span>
-								{/key}
-							{/if}
-						</button>
-					{/each}
-				</div>
+				{#each sections as group (group.label)}
+					{#if group.label}<h3 class="tiles-head">{group.label}</h3>{/if}
+					<div class="tiles">
+						{#each group.rows as row (row.recipe.id)}
+							<button
+								class="tile"
+								class:rung={rung === row.recipe.id}
+								style:--drink={row.recipe.color ?? 'var(--gilt)'}
+								disabled={!row.available}
+								onclick={() => bump(row.recipe.id, 1)}
+								aria-label={row.available
+									? `Add ${row.recipe.name}`
+									: `${row.recipe.name} is unavailable`}
+							>
+								<GlassIcon
+									glass={row.recipe.glass}
+									size={30}
+									color={row.available ? row.recipe.color : undefined}
+									fizz={profileOf(row.recipe) === 'long'}
+								/>
+								<span class="name">{row.shot?.of ?? row.recipe.name}</span>
+								{#if row.available}
+									{#if !openBar}<span class="price">{money(row.price, cur)}</span>{/if}
+								{:else}
+									<span class="badge out">86'd</span>
+								{/if}
+								{#if t[row.recipe.id] > 0}
+									{#key t[row.recipe.id]}
+										<span class="count" in:fly={{ y: -8, duration: calm(200) }}>{t[row.recipe.id]}</span>
+									{/key}
+								{/if}
+							</button>
+						{/each}
+					</div>
+				{/each}
 			{:else}
 				<p class="empty">
 					This event has no drinks yet.
@@ -348,6 +359,9 @@
 		.till {
 			grid-template-columns: 1fr;
 		}
+	}
+	.tiles-head {
+		margin: 26px 0 12px;
 	}
 	.tiles {
 		display: grid;
