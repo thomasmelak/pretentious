@@ -85,6 +85,9 @@ queue on, a guest who scans the code gets a number, and their page says how many
 and when it is their turn. They choose and pay at the bar. The code is the same one, so
 switching between the two does not void printed codes.
 
+"Show code", at the top of every staff screen, fills a phone or tablet with the same code as
+the printed one, for guests to scan at the bar, and keeps that screen awake.
+
 Staff call the next number from the Bartender or Orders screen, then mark it Served or Not
 here. A guest without a phone can be given a number there too. A phone holds one place at a
 time, and asking again after a lost connection returns the same place. The queue is kept on
