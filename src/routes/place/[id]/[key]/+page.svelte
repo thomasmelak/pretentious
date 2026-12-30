@@ -2,6 +2,7 @@
 	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { ask } from '#lib/ask.svelte.ts';
 	import { api, ApiError } from '#lib/api.ts';
 	import { alertsSupported, chime, enableAlerts, guest, needsHomeScreen, notifyHere, placeLink } from '#lib/guest.svelte.ts';
 	import { money } from '#lib/format.ts';
@@ -121,7 +122,15 @@
 	}
 
 	async function leave() {
-		if (leaving || !confirm('Give up your place? You would start again at the back.')) return;
+		if (leaving || !place) return;
+		const sure = await ask({
+			title: 'Leave the queue?',
+			text: `You give up number ${place.number}${order ? ' and the order you sent' : ''}. If you change your mind, you start again at the back.`,
+			yes: 'Leave the queue',
+			no: 'Keep my place',
+			number: place.number
+		});
+		if (!sure) return;
 		leaving = true;
 		try {
 			place = (await api.placeLeave(id, key)).place;

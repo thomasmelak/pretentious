@@ -3,6 +3,7 @@
 	import { flip } from 'svelte/animate';
 	import { fade, slide } from 'svelte/transition';
 	import { page } from '$app/state';
+	import { ask } from '#lib/ask.svelte.ts';
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
 	import DrinkSheet from '#lib/components/DrinkSheet.svelte';
@@ -98,7 +99,14 @@
 
 	async function retireCodes() {
 		if (!event) return;
-		if (!confirm('Retire every table code printed for this event? Guests will need the new ones.')) return;
+		const sure = await ask({
+			title: 'Retire every printed code?',
+			text: 'The codes you have printed for this event stop working. You would need to print new ones.',
+			yes: 'Retire the codes',
+			no: 'Keep my codes',
+			icon: 'link'
+		});
+		if (!sure) return;
 		if (await bar.dispatch({ type: 'event.retireCodes', id: event.id })) {
 			codes = [];
 			toasts.push('Old codes retired. Make and print fresh ones.', 'ok');

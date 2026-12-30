@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import { slide } from 'svelte/transition';
+	import { ask } from '#lib/ask.svelte.ts';
 	import { bar } from '#lib/bar.svelte.ts';
 	import Dropdown from '#lib/components/Dropdown.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -123,7 +124,18 @@
 	}
 
 	async function remove() {
-		if (!confirm(builtIn ? `Go back to calling it ${builtIn.name}?` : `Delete ${first.name} from the shelf?`)) return;
+		const sure = await ask(
+			builtIn
+				? {
+						title: `Go back to ${builtIn.name}?`,
+						text: `It is called ${first.name} now. Your own details for it are undone.`,
+						yes: 'Undo my changes',
+						no: 'Keep my changes',
+						icon: 'undo'
+					}
+				: { title: `Delete ${first.name}?`, text: 'It leaves the shelf.', yes: 'Delete it', no: 'Keep it', icon: 'trash' }
+		);
+		if (!sure) return;
 		if (await bar.dispatch({ type: 'ingredient.remove', id: first.id })) {
 			toasts.push(builtIn ? `${builtIn.name} is itself again.` : `${first.name} deleted.`);
 			onclose();
