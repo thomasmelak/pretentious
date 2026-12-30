@@ -470,3 +470,18 @@ test('every drink on the guest menu has a strength and a taste shape', async () 
 	const t = tasteOf([{ id: 'tej', amount: '3 oz' }], 'Build over ice.', own);
 	expect(t.abv).toBeGreaterThan(0);
 });
+
+test('each Eclipse drink is a 70 ml base plus a mixer, and its shot is half of that base', () => {
+	const ml = (id: string) =>
+		new Map(RECIPES.find((r) => r.id === id)!.ingredients.map((i) => [i.id, usage(i.amount)!.n]));
+	const sum = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+	for (const id of ['penumbra', 'diamond-ring', 'blood-moon', 'solar-flare', 'totality', 'white-halo']) {
+		const long = ml(id);
+		const shot = ml(`${id}-shot`);
+		long.delete('soda');
+		long.delete('tonic');
+		expect(sum(long), id).toBe(70);
+		expect(sum(shot), id).toBe(35);
+		for (const [i, n] of shot) expect(long.get(i), `${id}: ${i}`).toBe(n * 2);
+	}
+});

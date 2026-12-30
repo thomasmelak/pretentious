@@ -17,11 +17,11 @@
 
 	const uid = `d${Math.random().toString(36).slice(2, 8)}`;
 
-	type Kind = 'coupe' | 'martini' | 'rocks' | 'highball' | 'flute' | 'wine' | 'mug' | 'hurricane';
+	type Kind = 'coupe' | 'martini' | 'rocks' | 'highball' | 'flute' | 'wine' | 'mug' | 'hurricane' | 'shot';
 
 	const kind = $derived.by((): Kind => {
 		const g = glass.toLowerCase();
-		for (const k of ['martini', 'rocks', 'highball', 'flute', 'wine', 'mug', 'hurricane'] as const) {
+		for (const k of ['martini', 'rocks', 'highball', 'flute', 'wine', 'mug', 'hurricane', 'shot'] as const) {
 			if (g.includes(k)) return k;
 		}
 		return 'coupe';
@@ -59,6 +59,14 @@
 			stem: [140, 214],
 			ice: [],
 			shine: 'M48 70 L82 108'
+		},
+		shot: {
+			outline: 'M70 118 H130 L122 222 H78 Z',
+			inside: 'M74 121 H126 L119 206 H81 Z',
+			top: 134,
+			rim: [70, 130, 118],
+			ice: [],
+			shine: 'M80 132 L85 198'
 		},
 		rocks: {
 			outline: 'M44 98 H156 L149 222 H51 Z',
