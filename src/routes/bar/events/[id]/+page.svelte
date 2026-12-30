@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { bar } from '#lib/bar.svelte.ts';
 	import Count from '#lib/components/Count.svelte';
+	import EventLogo from '#lib/components/EventLogo.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
 	import PriceEdit from '#lib/components/PriceEdit.svelte';
 	import { money } from '#lib/format.ts';
@@ -143,6 +144,23 @@
 		toasts.push('Details saved.', 'ok');
 	}
 
+	let uploading = $state(false);
+
+	async function uploadLogo(field: HTMLInputElement) {
+		const file = field.files?.[0];
+		// Cleared so that picking the same file again still counts as a change.
+		field.value = '';
+		if (!event || !file || uploading) return;
+		uploading = true;
+		if (await bar.setLogo(event.id, file)) toasts.push('Logo saved. Guests see it at the top of the menu.', 'ok');
+		else toasts.push(bar.error, 'out');
+		uploading = false;
+	}
+
+	async function removeLogo() {
+		if (event && (await bar.dispatch({ type: 'event.logo', id: event.id, logo: null }))) toasts.push('Logo removed.', 'ok');
+	}
+
 	function addAll() {
 		if (!event) return;
 		const items = makeable.map((c) => ({ recipeId: c.recipe.id, price: c.recipe.price }));
@@ -182,6 +200,30 @@
 		<label>Date <input name="date" type="date" value={event.date} /></label>
 		<button class="btn">Save details</button>
 	</form>
+
+	<section class="card logo" aria-label="Event logo">
+		{#if event.logo}<EventLogo logo={event.logo} name={event.name} />{/if}
+		<div class="about">
+			<b>Event logo</b>
+			<span class="muted">
+				{event.logo
+					? 'Guests see it like this, at the top of the menu.'
+					: 'Shown at the top of the guest menu, under the bar’s own. PNG or SVG with a clear background looks best.'}
+			</span>
+		</div>
+		<div class="row">
+			<label class="btn small" class:busy={uploading}>
+				{uploading ? 'Uploading…' : event.logo ? 'Replace' : 'Add a logo'}
+				<input
+					type="file"
+					accept="image/png,image/jpeg,image/svg+xml,image/webp"
+					disabled={uploading}
+					onchange={(e) => uploadLogo(e.currentTarget)}
+				/>
+			</label>
+			{#if event.logo}<button class="btn small quiet" onclick={removeLogo} disabled={uploading}>Remove</button>{/if}
+		</div>
+	</section>
 
 	<label class="card open-bar" class:on={event.openBar}>
 		<input
@@ -550,6 +592,45 @@
 {/if}
 
 <style>
+	.logo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 14px 20px;
+		margin-top: 12px;
+	}
+	.logo .about {
+		flex: 1 1 220px;
+		display: grid;
+		gap: 4px;
+	}
+	.logo .about b {
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--gilt);
+	}
+	.logo label {
+		position: relative;
+		cursor: pointer;
+	}
+	/* The button is the label; the file field covers it unseen, so the keyboard still reaches it. */
+	.logo input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		min-height: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.logo label:focus-within {
+		outline: 2px solid var(--gilt);
+		outline-offset: 2px;
+	}
+	.logo .busy {
+		opacity: 0.6;
+	}
 	.modes {
 		margin: 0;
 		display: grid;

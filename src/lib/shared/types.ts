@@ -72,6 +72,16 @@ export interface MenuItem {
 	shot?: Shot;
 }
 
+/** An event's own logo, shown to guests under the bar's. The picture is stored apart from the state. */
+export interface EventLogo {
+	/** Where the picture is: /api/logo/<id>. A new picture gets a new id, so phones can cache it. */
+	id: string;
+	w: number;
+	h: number;
+	/** Mostly dark or mostly light on a clear background, so it needs a backing on a like-coloured page. */
+	ink?: 'dark' | 'light';
+}
+
 export interface BarEvent {
 	id: string;
 	name: string;
@@ -98,6 +108,7 @@ export interface BarEvent {
 	 * After that it expires as a no-show. Unset means HOLD_MINUTES.
 	 */
 	holdMinutes?: number;
+	logo?: EventLogo;
 }
 
 /** Everything except orders. Stored as one document. */
@@ -279,7 +290,7 @@ export interface PublicMenu {
 	rev: number;
 	currency: string;
 	theme?: ThemeId;
-	event: { name: string; date: string; openBar?: boolean } | null;
+	event: { name: string; date: string; openBar?: boolean; logo?: EventLogo } | null;
 	/** Present when the guest scanned a table code. */
 	ordering?: Ordering;
 	/** Public keys the guest's phone needs: the bot check and push alerts. Absent when off. */
@@ -330,6 +341,8 @@ export type Op =
 	/** Retire every table code printed for this event so far. */
 	| { type: 'event.retireCodes'; id: string }
 	| { type: 'event.holdMinutes'; id: string; minutes: number }
+	/** Point an event at an uploaded picture, or take its logo away (null). */
+	| { type: 'event.logo'; id: string; logo: EventLogo | null }
 	| { type: 'menu.add'; eventId: string; items: MenuItem[] }
 	| { type: 'menu.remove'; eventId: string; recipeId: string }
 	| { type: 'menu.price'; eventId: string; recipeId: string; price: number }

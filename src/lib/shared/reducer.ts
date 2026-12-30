@@ -271,6 +271,19 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 			e.holdMinutes = n;
 			break;
 		}
+		case 'event.logo': {
+			const e = event(op.id);
+			if (!op.logo) {
+				delete e.logo;
+				break;
+			}
+			const [w, h] = [op.logo.w, op.logo.h].map((n) => Math.round(Number(n)));
+			const id = text(op.logo.id, 60);
+			if (!id || !(w >= 1 && w <= 4000 && h >= 1 && h <= 4000)) throw new Error('That picture did not work as a logo.');
+			const ink = op.logo.ink === 'dark' || op.logo.ink === 'light' ? op.logo.ink : undefined;
+			e.logo = { id, w, h, ...(ink ? { ink } : {}) };
+			break;
+		}
 		case 'event.retireCodes': {
 			const e = event(op.id);
 			e.codeVersion = (e.codeVersion ?? 0) + 1;

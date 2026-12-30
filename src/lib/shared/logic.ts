@@ -233,7 +233,14 @@ export function publicMenu(core: CoreState): PublicMenu {
 		rev: core.rev,
 		currency: core.currency,
 		...(core.theme ? { theme: core.theme } : {}),
-		event: event ? { name: event.name, date: event.date, ...(event.openBar ? { openBar: true } : {}) } : null,
+		event: event
+			? {
+					name: event.name,
+					date: event.date,
+					...(event.openBar ? { openBar: true } : {}),
+					...(event.logo ? { logo: event.logo } : {})
+				}
+			: null,
 		items: event
 			? menuRows(core, event)
 					.filter((row) => row.available)

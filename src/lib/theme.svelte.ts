@@ -12,6 +12,8 @@ export interface Theme {
 	name: string;
 	/** Square mark for the bar header and sign-in screen. */
 	mark: string;
+	/** Whether the page behind everything is dark or light. */
+	ground: 'dark' | 'light';
 	/** Browser chrome colour on phones. */
 	chrome: string;
 	/** Extra web fonts the look needs, or none. */
@@ -25,6 +27,7 @@ export const THEMES: Record<ThemeId, Theme> = {
 		label: 'The Pretentious Peacock',
 		name: 'The Pretentious Peacock',
 		mark: head,
+		ground: 'dark',
 		chrome: '#2C331C'
 	},
 	rosebar: {
@@ -33,6 +36,7 @@ export const THEMES: Record<ThemeId, Theme> = {
 		label: 'Rosebar, dark',
 		name: 'Rosebar',
 		mark: roseMark,
+		ground: 'dark',
 		chrome: '#111010',
 		fonts:
 			'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Source+Sans+3:wght@400;600&display=swap'
@@ -43,6 +47,7 @@ export const THEMES: Record<ThemeId, Theme> = {
 		label: 'Rosebar, light',
 		name: 'Rosebar',
 		mark: roseMark,
+		ground: 'light',
 		chrome: '#FAF7F5',
 		fonts:
 			'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Source+Sans+3:wght@400;600&display=swap'

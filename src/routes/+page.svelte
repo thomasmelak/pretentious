@@ -5,6 +5,7 @@
 	import { api } from '#lib/api.ts';
 	import { botCheck, guest, orderLink } from '#lib/guest.svelte.ts';
 	import { GUEST_LIMITS, NAME_MAX } from '#lib/shared/guest.ts';
+	import EventLogo from '#lib/components/EventLogo.svelte';
 	import FlavourChart from '#lib/components/FlavourChart.svelte';
 	import HoldPlace from '#lib/components/HoldPlace.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
@@ -345,6 +346,7 @@
 		{:else}
 			<div class="bird"><Peacock bind:this={peacock} onruffle={opine} /></div>
 		{/if}
+		{#if menu?.event?.logo}<EventLogo logo={menu.event.logo} name={menu.event.name} />{/if}
 		<p class="opinion note" aria-live="polite">
 			{#key opinion}
 				<span in:fade={{ duration: calm(400) }}>{opinion || ' '}</span>
