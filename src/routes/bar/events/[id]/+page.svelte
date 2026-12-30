@@ -42,7 +42,7 @@
 			id: 'queue',
 			label: 'Hold a place in the queue',
 			about:
-				'Guests scan the code and get a number. Their phone says how many are ahead and when it is their turn. They choose and pay at the bar. No sign-up.',
+				'Guests scan the code, or open the menu from a link, and get a number. Their phone says how many are ahead and when it is their turn. They choose and pay at the bar. No sign-up.',
 			done: 'Guests can hold a place in the queue with the code.'
 		},
 		{

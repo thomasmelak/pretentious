@@ -81,8 +81,8 @@ build it with `VITE_API_URL` pointing at the Worker.
 
 On an event's menu page, "What guests can do with the code" chooses between ordering from
 the phone (below), only looking at the menu, and holding a place in the queue. With the
-queue on, a guest who scans the code gets a number, and their page says how many are ahead
-and when it is their turn. They choose and pay at the bar. The code is the same one, so
+queue on, a guest who scans the code, or just opens the menu from a link, can take a number,
+and their page says how many are ahead and when it is their turn. They choose and pay at the bar. The code is the same one, so
 switching between the two does not void printed codes.
 
 Staff call the next number from the Bartender or Orders screen, then mark it Served or Not
@@ -134,7 +134,7 @@ look: its guidelines rule out effects, patterns and grounds other than the brand
 
 ## Shots
 
-Any drink on an event's menu can also be sold as a shot: tick "Also sell as a shot" under it
+Any drink on an event's menu can also be sold as a shot: open the drink and tick "Also sell as a shot"
 and set the size and price. The app works out the shot from the recipe, without the soda,
 tonic or other mixer, so it stays available when only the mixer has run out. Guests find shots under
 their own tab on the menu, staff see them in their own section, and pouring one uses a shot's worth of

@@ -265,7 +265,8 @@ export interface Place {
 }
 
 /** What a guest sends to hold a place. */
-export type PlaceInput = Pick<GuestOrderInput, 'code' | 'name' | 'device' | 'check' | 'website'>;
+export type PlaceInput = Partial<Pick<GuestOrderInput, 'code'>> &
+	Pick<GuestOrderInput, 'name' | 'device' | 'check' | 'website'>;
 
 /** What a guest can see of their own place. */
 export interface PlaceView {
@@ -299,6 +300,8 @@ export interface PublicMenu {
 	event: { name: string; date: string; openBar?: boolean; logo?: EventLogo; byline?: string } | null;
 	/** Present when the guest scanned a table code. */
 	ordering?: Ordering;
+	/** Guests can hold a place in the queue from this menu, without scanning a code. */
+	queue?: true;
 	/** Public keys the guest's phone needs: the bot check and push alerts. Absent when off. */
 	keys?: { check?: string; push?: string };
 	items: {

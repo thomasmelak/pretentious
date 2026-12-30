@@ -11,6 +11,7 @@ import {
 	holdUntil,
 	paysFirst,
 	readCode,
+	queueIsOpen,
 	signCode,
 	whoFor
 } from '../src/lib/shared/guest.ts';
@@ -162,4 +163,20 @@ test('the push signature verifies with the public key', async () => {
 		new TextEncoder().encode(`${match[1]}.${match[2]}`)
 	);
 	expect(ok).toBe(true);
+});
+
+test('the public menu lets guests join the queue, but never order', () => {
+	const setup = [
+		{ type: 'event.create', id: 'lake', name: 'Lake', date: '2026-12-31' },
+		{ type: 'event.activate', id: 'lake' }
+	] satisfies Op[];
+	const on = (mode: 'off' | 'queue' | 'order') =>
+		([...setup, { type: 'event.guestMode', id: 'lake', mode }] satisfies Op[]).reduce(
+			(core: CoreState, op) => applyOp(core, op),
+			emptyCore()
+		);
+	expect(queueIsOpen(on('queue'))).toBe(true);
+	expect(queueIsOpen(on('order'))).toBe(false);
+	expect(queueIsOpen(on('off'))).toBe(false);
+	expect(queueIsOpen(emptyCore())).toBe(false);
 });

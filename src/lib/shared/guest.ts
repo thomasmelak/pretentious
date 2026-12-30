@@ -92,6 +92,15 @@ export async function signCode(secret: string, event: BarEvent, table: string): 
 	return `${body}.${await hmac(secret, `table:${body}`)}`;
 }
 
+/**
+ * Whether anyone who opens the public menu can take a number, without scanning a code. Only
+ * while guests just hold a place in the queue: ordering stays with the codes the bar prints.
+ */
+export function queueIsOpen(core: CoreState): boolean {
+	const event = activeEvent(core);
+	return Boolean(event?.guestOrders && event.queueOnly);
+}
+
 /** Read a table code without checking it, so the menu can show the table straight away. */
 export function readCode(code: string): { eventId: string; version: number; table: string } | null {
 	const parts = String(code ?? '').split('.');
