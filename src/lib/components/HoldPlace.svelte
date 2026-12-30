@@ -1,17 +1,19 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { api } from '#lib/api.ts';
+	import { api, ApiError } from '#lib/api.ts';
 	import { botCheck, guest, placeLink } from '#lib/guest.svelte.ts';
 	import { NAME_MAX } from '#lib/shared/guest.ts';
 	import { isHeld, placeText } from '#lib/shared/places.ts';
 	import type { PlaceView } from '#lib/shared/types.ts';
 
 	/** On the guest menu, after scanning the code: take a number, or see the one you hold. */
-	let { checkKey }: { checkKey?: string } = $props();
+	let { checkKey, open }: { checkKey?: string; /** The code scanned lets guests take a number. */ open: boolean } = $props();
 
-	let place = $state<PlaceView | null>(null);
+	// What this phone last heard, until the bar answers.
+	let place = $state<PlaceView | null>(guest.place?.view ?? null);
 	/** Until we know whether this phone already holds a place, offer nothing. */
-	let looking = $state(Boolean(guest.place));
+	let looking = $state(Boolean(guest.place && !guest.place.view));
 	let name = $state('');
 	let sending = $state(false);
 	let error = $state('');
@@ -24,16 +26,22 @@
 	async function look() {
 		if (!guest.place) return;
 		try {
-			place = (await api.placeView(guest.place.id, guest.place.key)).place;
-		} catch {
-			// Gone, or no signal. Asking for a place again returns the one this phone holds.
+			const { id, key } = guest.place;
+			place = (await api.placeView(id, key)).place;
+			guest.rememberPlace(place, key);
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 404) {
+				place = null;
+				if (guest.place) guest.forgetPlace(guest.place.id);
+			}
+			// With no signal, keep showing what we last heard.
 		} finally {
 			looking = false;
 		}
 	}
 
 	$effect(() => {
-		look();
+		untrack(look);
 		const timer = setInterval(() => document.visibilityState === 'visible' && look(), 15_000);
 		return () => clearInterval(timer);
 	});
@@ -72,7 +80,7 @@
 		<span class="number">{held.number}</span>
 		<span><span class="eyebrow">Your number</span><br />{placeText(held)}</span>
 	</a>
-{:else if !looking}
+{:else if open && !looking}
 	<form class="card hold" onsubmit={hold}>
 		<h2>Hold your place</h2>
 		<p>Take a number instead of standing in line. We tell you here when it is your turn, and you order at the bar.</p>

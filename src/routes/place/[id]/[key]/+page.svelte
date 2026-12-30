@@ -17,6 +17,10 @@
 	let place = $state<PlaceView | null>(null);
 	let missing = $state('');
 	let offline = $state(false);
+	/** Shown until the bar answers, so a bad signal does not hide the guest's number. */
+	const saved = guest.place?.id === page.params.id ? guest.place?.view : undefined;
+	if (saved) place = saved;
+	guest.shownPlace = true;
 	let leaving = $state(false);
 	let pushKey = $state<string | undefined>();
 	let alerts = $state<'off' | 'on' | 'blocked' | 'page'>('off');
@@ -37,7 +41,7 @@
 			place = (await api.placeView(id, key)).place;
 			missing = '';
 			offline = false;
-			if (guest.place?.id !== place.id) guest.rememberPlace(place, key);
+			guest.rememberPlace(place, key);
 			const news = placeAlert(place);
 			if (news && news.tag !== told && !first) {
 				notifyHere(news.title, news.body, news.tag, `${location.origin}${location.pathname}${placeLink(id, key)}`);
@@ -46,7 +50,12 @@
 			told = news?.tag ?? null;
 			first = false;
 		} catch (err) {
-			if (err instanceof ApiError && err.status === 404) missing = err.message;
+			if (err instanceof ApiError && err.status === 404) {
+				// Moved to another phone, or from another day. Scanning the code again sorts it out.
+				missing = err.message;
+				place = null;
+				guest.forgetPlace(id);
+			}
 			else offline = true;
 		}
 	}
@@ -117,7 +126,7 @@
 			<p class="headline" in:fade={{ duration: calm(300) }} aria-live="polite">{placeText(place)}</p>
 		{/key}
 		{#if offline}
-			<p class="muted" role="status">No signal, so this may be out of date. Your place is safe.</p>
+			<p class="muted" role="status">No signal, so this may be out of date. Your place is safe, even if this phone dies.</p>
 		{/if}
 
 		{#if held && !called}
@@ -141,12 +150,12 @@
 		{/if}
 
 		<p class="row actions">
-			<a class="btn" href="#/">{held ? 'Look at the menu' : 'Back to the menu'}</a>
-			{#if held}<button class="btn quiet" onclick={leave} disabled={leaving}>Leave the queue</button>{/if}
+			<a class="btn" href="#/">{held ? 'Look at the menu' : place.over || !guest.code ? 'Back to the menu' : 'Take a new number'}</a>
+			{#if held && !offline}<button class="btn quiet" onclick={leave} disabled={leaving}>Leave the queue</button>{/if}
 		</p>
 	{:else if missing}
 		<h1>No such place</h1>
-		<p class="headline">{missing} It may be from another day.</p>
+		<p class="headline">{missing} Scan the code at the bar again, or tell the bartender your number.</p>
 		<p><a href="#/">Back to the menu</a></p>
 	{:else}
 		<p class="muted">{offline ? 'No signal. Still trying to find your place…' : 'Finding your place…'}</p>
