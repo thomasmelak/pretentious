@@ -87,7 +87,10 @@ switching between the two does not void printed codes.
 
 Staff call the next number from the Bartender or Orders screen, then mark it Served or Not
 here. A guest without a phone can be given a number there too. A phone holds one place at a
-time, and asking again after a lost connection returns the same place. The rules are in
+time, and asking again after a lost connection returns the same place. The queue is kept on
+the server, so closing the browser or a dead battery does not lose a place: scanning the code
+again on that phone goes back to it. If the phone stays dead, staff find the guest by number
+or name, and "New phone" shows a code that moves the place to another phone. The rules are in
 `src/lib/shared/places.ts`.
 
 ## Guests ordering from their phones

@@ -191,6 +191,11 @@ class Bar {
 		}
 	}
 
+	/** A link that moves a guest's place to the phone that opens it. The old phone's link stops working. */
+	async movePlace(place: Place): Promise<string> {
+		return (await api.placeMove(this.#pin, place.id)).key;
+	}
+
 	/** Give a number to a guest who has no phone with them. */
 	async addPlace(name: string): Promise<Place | null> {
 		this.#pending++;

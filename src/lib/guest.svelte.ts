@@ -4,6 +4,7 @@
  */
 import { api, BASE } from './api.ts';
 import { readCode } from './shared/guest.ts';
+import { isHeld } from './shared/places.ts';
 import type { GuestOrderView, PlaceView } from './shared/types.ts';
 
 const CODE_KEY = 'pp-table-code';
@@ -40,18 +41,27 @@ function write(key: string, value: unknown) {
 
 const fresh = (iso: string, hours: number) => Date.now() - new Date(iso).getTime() < hours * 3600_000;
 
+/** A place in the queue, with the last this phone heard of it, for when the signal is bad. */
+export interface MyPlace extends MyOrder {
+	view?: PlaceView;
+	/** The event whose code was scanned for it, when known. */
+	eventId?: string;
+}
+
 class Guest {
 	code = $state<string | null>(null);
 	orders = $state<MyOrder[]>([]);
 	/** The place this phone holds in the queue, or the last one it held. */
-	place = $state<MyOrder | null>(null);
+	place = $state<MyPlace | null>(null);
+	/** Whether this visit has already shown the place, so the menu does not keep sending them back. */
+	shownPlace = false;
 
 	constructor() {
 		if (typeof localStorage === 'undefined') return;
 		const saved = read<{ code: string; at: string } | null>(CODE_KEY, null);
 		if (saved && fresh(saved.at, CODE_HOURS)) this.code = saved.code;
 		this.orders = read<MyOrder[]>(ORDERS_KEY, []).filter((o) => fresh(o.at, ORDER_HOURS));
-		const place = read<MyOrder | null>(PLACE_KEY, null);
+		const place = read<MyPlace | null>(PLACE_KEY, null);
 		if (place && fresh(place.at, ORDER_HOURS)) this.place = place;
 	}
 
@@ -83,9 +93,27 @@ class Guest {
 	}
 
 	rememberPlace(place: PlaceView, key: string) {
-		this.place = { id: place.id, key, at: place.at };
+		const eventId = this.place?.id === place.id ? this.place.eventId : this.code && readCode(this.code)?.eventId;
+		const changed = this.place?.id !== place.id || this.place.key !== key;
+		this.place = { id: place.id, key, at: place.at, view: place, ...(eventId ? { eventId } : {}) };
 		write(PLACE_KEY, this.place);
+		if (changed) shareWithWorker();
+	}
+
+	forgetPlace(id: string) {
+		if (this.place?.id !== id) return;
+		this.place = null;
+		write(PLACE_KEY, null);
 		shareWithWorker();
+	}
+
+	/** Where to pick up again after the tab was closed or the phone died: the place still held, if any. */
+	get resume(): string | null {
+		const p = this.place;
+		if (!p || (p.view && (p.view.over || !isHeld(p.view)))) return null;
+		// Held at another event than the code just scanned.
+		if (p.eventId && this.code && readCode(this.code)?.eventId !== p.eventId) return null;
+		return placeLink(p.id, p.key);
 	}
 
 	keyOf(id: string): string | null {

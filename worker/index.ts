@@ -293,6 +293,18 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 		return json(env, { place: await movePlace(env, String(id), status, new URL(req.url).origin, ctx) });
 	}
 
+	// For a guest whose phone died: staff show a fresh link for another phone to scan. Only
+	// staff can make one, so nobody can take a place by knowing its number.
+	if (route === 'POST /api/places/move') {
+		const { id } = await body<{ id: string }>(req);
+		const key = b64url(crypto.getRandomValues(new Uint8Array(18)));
+		const { meta } = await env.DB.prepare("UPDATE places SET place_key = ? WHERE id = ? AND status IN ('waiting', 'called')")
+			.bind(await keyHash(key), String(id))
+			.run();
+		if (!meta.changes) throw new HttpError(409, 'That place is no longer in the queue.');
+		return json(env, { key });
+	}
+
 	if (route === 'POST /api/places/add') {
 		const { name } = await body<{ name?: string }>(req);
 		const event = activeEvent((await readCore(env)).core);

@@ -60,6 +60,8 @@ export const api = {
 		call<{ ok: true }>('/guest/place/push', { body: { id, key, endpoint } }),
 	placeStatus: (pin: string, id: string, status: PlaceStatus) =>
 		call<{ place: Place }>('/places/status', { pin, body: { id, status } }),
+	/** A fresh private link to a guest's place, to move it to another phone. */
+	placeMove: (pin: string, id: string) => call<{ key: string }>('/places/move', { pin, body: { id } }),
 	placeAdd: (pin: string, name: string) => call<{ place: Place }>('/places/add', { pin, body: { name } }),
 	tableCodes: (pin: string, eventId: string, tables: string[]) =>
 		call<{ codes: { table: string; code: string }[] }>('/guest/codes', { pin, body: { eventId, tables } }),

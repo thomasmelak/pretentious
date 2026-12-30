@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fade, fly, scale, slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
@@ -264,6 +265,11 @@
 		}
 	}
 
+	// Back after closing the tab, or a phone that died: pick up at the place in the queue.
+	onMount(() => {
+		if (!guest.shownPlace && guest.resume) goto(guest.resume, { replaceState: true });
+	});
+
 	// The menu follows the bar: when an ingredient runs out, its drinks leave within seconds.
 	$effect(() => {
 		load();
@@ -370,7 +376,7 @@
 			{/if}
 		</header>
 
-		{#if canQueue}<HoldPlace checkKey={menu.keys?.check} />{/if}
+		{#if canQueue || guest.resume}<HoldPlace open={canQueue} checkKey={menu.keys?.check} />{/if}
 
 		{#if onTheWay.length}
 			<ul class="mine" aria-label="Your orders">
