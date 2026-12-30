@@ -28,7 +28,9 @@ export const PROFILES: { id: Profile; label: string; short: string; blurb: strin
 	{ id: 'sour', label: 'Sharp & sour', short: 'Sour', blurb: 'Citrus, bright, awake' },
 	{ id: 'bitter', label: 'Bitter', short: 'Bitter', blurb: 'Grown-up and a little stern' },
 	{ id: 'long', label: 'Long & fizzy', short: 'Long', blurb: 'Tall, sparkling, sociable' },
-	{ id: 'rich', label: 'Rich', short: 'Rich', blurb: 'Coffee, cream, dessert' }
+	{ id: 'rich', label: 'Rich', short: 'Rich', blurb: 'Coffee, cream, nuts, dessert' },
+	{ id: 'fruity', label: 'Sweet & fruity', short: 'Fruity', blurb: 'Berries, stone fruit, no bite' },
+	{ id: 'herbal', label: 'Herbal', short: 'Herbal', blurb: 'Anise, leaves, a little wild' }
 ];
 
 export const GLASSES = [

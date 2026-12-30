@@ -134,6 +134,9 @@ look: its guidelines rule out effects, patterns and grounds other than the brand
 
 ## Shots
 
+A shot can have its own recipe: make one in the wizard, choose the Shot glass and add it to the event
+like any drink. It is listed with the shots, at the size its ingredients add up to.
+
 Any drink on an event's menu can also be sold as a shot: open the drink and tick "Also sell as a shot"
 and set the size and price. The app works out the shot from the recipe, without the soda,
 tonic or other mixer, so it stays available when only the mixer has run out. Guests find shots under

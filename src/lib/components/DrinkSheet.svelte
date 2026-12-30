@@ -10,7 +10,7 @@
 	import PriceEdit from '#lib/components/PriceEdit.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import { money } from '#lib/format.ts';
-	import { drinkCost, pourCost, SHOT_ML, SHOT_RANGE } from '#lib/shared/logic.ts';
+	import { drinkCost, isShot, pourCost, SHOT_ML, SHOT_RANGE } from '#lib/shared/logic.ts';
 	import { countable, measures } from '#lib/shared/measure.ts';
 	import type { BarEvent, Recipe } from '#lib/shared/types.ts';
 
@@ -118,7 +118,7 @@
 		{#if cost.unpriced.length}<p class="muted small">Not counting {cost.unpriced.join(', ')}: no price yet.</p>{/if}
 	</section>
 
-	{#if item}
+	{#if item && !isShot(recipe)}
 		<section>
 			<label class="switch">
 				<Icon name="shot" />

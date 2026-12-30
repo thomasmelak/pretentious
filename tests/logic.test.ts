@@ -506,3 +506,25 @@ test('any drink can also be sold as a shot, with its own size and price', () => 
 	assertEquals(set(null).events[0].items[0].shot, undefined);
 	assertEquals(publicMenu(set(null)).items, []);
 });
+
+test('a recipe in a shot glass is listed with the shots, with its own flavour', () => {
+	const recipe = {
+		id: 'red-dwarf', name: 'Red Dwarf', style: 'Batched · Fruity', glass: 'Shot', method: 'Pour ice-cold.', note: '',
+		price: 300, profile: 'fruity' as const,
+		ingredients: [{ id: 'vodka', amount: '22.5 ml' }, { id: 'raspberry-syrup', amount: '12.5 ml' }]
+	};
+	let core = run([
+		{ type: 'stock.set', ids: ['vodka', 'raspberry-syrup'], inStock: true },
+		{ type: 'recipe.add', recipe },
+		{ type: 'event.create', id: 'e1', name: 'Bar', date: '2027-01-02' },
+		{ type: 'event.activate', id: 'e1' },
+		{ type: 'menu.add', eventId: 'e1', items: [{ recipeId: 'red-dwarf', price: 300 }] }
+	]);
+	const [shot] = publicMenu(core).items;
+	assertEquals([shot.id, shot.name, shot.category, shot.profile], ['red-dwarf', 'Red Dwarf', 'Shots', 'fruity']);
+	assertEquals(shot.shot, { of: 'Red Dwarf', ml: 35 });
+	const order = buildOrder(core, { eventId: 'e1', payment: 'cash', lines: [{ recipeId: 'red-dwarf', qty: 2 }] }, 'o1', 'now');
+	assertEquals(order.total, 600);
+	core = applyOp(core, { type: 'stock.set', ids: ['raspberry-syrup'], inStock: false });
+	assertEquals(publicMenu(core).items, []);
+});

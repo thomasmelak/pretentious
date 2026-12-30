@@ -132,7 +132,9 @@ export function toRecipe(state: WizardState): Recipe {
 		sour: 'Sour',
 		bitter: 'Bitter',
 		long: 'Long',
-		rich: 'Rich'
+		rich: 'Rich',
+		fruity: 'Fruity',
+		herbal: 'Herbal'
 	};
 	return {
 		id: state.editing ?? slug(d.name),
