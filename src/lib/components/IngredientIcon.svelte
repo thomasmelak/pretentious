@@ -44,6 +44,10 @@
 
 	/** First match wins: [pattern on id and name, shape, colour]. */
 	const RULES: [RegExp, Shape, string][] = [
+		[/mint.?syrup/, 'jar', '#7FC48A'],
+		[/lemon.?syrup/, 'jar', '#F1D04B'],
+		[/blackcurrant.?syrup/, 'jar', '#5B2A6B'],
+		[/peach.?syrup/, 'jar', '#F5A65B'],
 		[/campari|bitter aperitivo/, 'round', '#C4202B'],
 		[/aperol/, 'round', '#F06A23'],
 		[/sweet.?vermouth|rosso/, 'round', '#6E1E24'],

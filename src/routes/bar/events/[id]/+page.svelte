@@ -9,12 +9,23 @@
 	import PriceEdit from '#lib/components/PriceEdit.svelte';
 	import { money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
-	import { drinkCost, menuBudget, menuRows, missing, pourCost } from '#lib/shared/logic.ts';
+	import { drinkCost, menuBudget, menuRows, missing, pourCost, SHOT_ML, SHOT_RANGE } from '#lib/shared/logic.ts';
 	import { holdMinutes } from '#lib/shared/guest.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
 
 	const event = $derived(bar.core.events.find((e) => e.id === page.params.id));
 	const rows = $derived(event ? menuRows(bar.core, event) : []);
+	const drinks = $derived(rows.filter((r) => !r.shotOf));
+	const shotRows = $derived(new Map(rows.filter((r) => r.shotOf).map((r) => [r.shotOf, r])));
+	const shots = $derived(new Map(event?.items.flatMap((i) => (i.shot ? [[i.recipeId, i.shot] as const] : []))));
+
+	/** A new shot copies the last one set up here; the first is a standard pour at half the price. */
+	function startShot(recipeId: string, price: number) {
+		if (!event) return;
+		const last = [...shots.values()].at(-1);
+		const shot = last ? { ...last } : { ml: SHOT_ML, price: Math.round(price / 2) };
+		bar.dispatch({ type: 'menu.shot', eventId: event.id, recipeId, shot });
+	}
 	const live = $derived(event?.id === bar.core.activeEventId);
 	const cur = $derived(bar.core.currency);
 	const plan = $derived(event?.expect ?? 100);
@@ -264,8 +275,9 @@
 		<div class="section-head"><h2>On the menu</h2></div>
 		{#if rows.length}
 			<ul class="list">
-				{#each rows as row (row.recipe.id)}
+				{#each drinks as row (row.recipe.id)}
 					{@const c = drinkCost(bar.core, row.recipe)}
+					{@const shot = shots.get(row.recipe.id)}
 					<li
 						class:off={!row.available}
 						animate:flip={{ duration: calm(300) }}
@@ -307,6 +319,54 @@
 						>
 							Remove
 						</button>
+						<div class="shot">
+							<label class="check">
+								<input
+									type="checkbox"
+									checked={Boolean(shot)}
+									onchange={(e) =>
+										e.currentTarget.checked
+											? startShot(row.recipe.id, row.price)
+											: bar.dispatch({ type: 'menu.shot', eventId: event.id, recipeId: row.recipe.id, shot: null })}
+								/>
+								Also sell as a shot
+							</label>
+							{#if shot}
+								{@const shotRow = shotRows.get(row.recipe.id)}
+								<label class="size">
+									<input
+										type="number"
+										min={SHOT_RANGE[0]}
+										max={SHOT_RANGE[1]}
+										value={shot.ml}
+										aria-label={`Size of the ${row.recipe.name} shot in ml`}
+										onchange={(e) => {
+											const field = e.currentTarget;
+											if (!field.reportValidity() || !field.value) return void (field.value = String(shot.ml));
+											bar.dispatch({
+												type: 'menu.shot',
+												eventId: event.id,
+												recipeId: row.recipe.id,
+												shot: { ...shot, ml: Math.round(Number(field.value)) }
+											});
+										}}
+									/>
+									ml
+								</label>
+								<PriceEdit
+									value={shot.price}
+									currency={cur}
+									name={`${row.recipe.name} shot`}
+									group="event-menu"
+									compact
+									onsave={(price) =>
+										bar.dispatch({ type: 'menu.shot', eventId: event.id, recipeId: row.recipe.id, shot: { ...shot, price } })}
+								/>
+								{#if !row.available && shotRow?.available}
+									<span class="badge ok">Shot still available</span>
+								{/if}
+							{/if}
+						</div>
 					</li>
 				{/each}
 			</ul>
@@ -638,6 +698,33 @@
 	.figure {
 		color: var(--gilt);
 		font-weight: 600;
+	}
+	.shot {
+		grid-column: 2 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 18px;
+		font-size: 15px;
+	}
+	.shot label {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		gap: 8px;
+		margin: 0;
+		text-transform: none;
+		letter-spacing: normal;
+		font-size: 15px;
+		font-weight: 400;
+	}
+	.shot input[type='checkbox'] {
+		width: 18px;
+		height: 18px;
+	}
+	.shot .size input {
+		width: 76px;
+		padding: 6px 8px;
 	}
 	.what {
 		display: grid;

@@ -58,9 +58,18 @@ export interface Recipe {
 	edited?: boolean;
 }
 
+/** A small neat pour of a drink, without its mixer, sold next to the full drink. */
+export interface Shot {
+	price: number;
+	/** Size in the glass, before ice. */
+	ml: number;
+}
+
 export interface MenuItem {
 	recipeId: string;
 	price: number;
+	/** Set when this drink is also sold as a shot at this event. */
+	shot?: Shot;
 }
 
 export interface BarEvent {
@@ -276,6 +285,8 @@ export type Op =
 	| { type: 'menu.add'; eventId: string; items: MenuItem[] }
 	| { type: 'menu.remove'; eventId: string; recipeId: string }
 	| { type: 'menu.price'; eventId: string; recipeId: string; price: number }
+	/** Sell a drink on the menu as a shot too, or stop (null). */
+	| { type: 'menu.shot'; eventId: string; recipeId: string; shot: Shot | null }
 	| { type: 'currency.set'; currency: string }
 	| { type: 'theme.set'; theme: ThemeId }
 	| { type: 'level.set'; id: string; unit: Level['unit']; full: number; left: number }

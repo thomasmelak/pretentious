@@ -1,5 +1,5 @@
 import { INGREDIENTS, PROFILES, RECIPES } from './catalog.ts';
-import { countable, usage } from './measure.ts';
+import { countable, parseVolume, usage } from './measure.ts';
 import { tasteOf } from './taste.ts';
 import type {
 	BarEvent,
@@ -12,7 +12,8 @@ import type {
 	Profile,
 	PublicMenu,
 	Level,
-	Recipe
+	Recipe,
+	RecipeIngredient
 } from './types.ts';
 
 export function emptyCore(): CoreState {
@@ -66,6 +67,54 @@ export function profileOf(recipe: Pick<Recipe, 'profile' | 'style'>): Profile {
 /** A neutral gold for drinks that were given no colour. */
 export const DEFAULT_COLOR = '#E2B988';
 
+/** A standard shot, in millilitres, and the sizes the bar can choose. */
+export const SHOT_ML = 35;
+export const SHOT_RANGE = [15, 120] as const;
+
+/** The id a drink's shot goes by in menus and orders. It carries the size: "penumbra~35". */
+export const shotId = (recipeId: string, ml: number) => `${recipeId}~${ml}`;
+
+/**
+ * A drink poured as a shot: its spirits, syrups and juice shrunk to the shot's size, without
+ * the mixer it is topped up with. Dashes and leaves stay as written.
+ */
+export function shotOf(recipe: Recipe, ml: number, ingredients: Map<string, Ingredient>): Recipe {
+	const kept = recipe.ingredients.filter((i) => !i.optional && ingredients.get(i.id)?.category !== 'mixer');
+	const poured = (i: RecipeIngredient) => {
+		const use = usage(i.amount, ingredients.get(i.id)?.category);
+		// "top" of sparkling wine is a pour too; dashes and a rinse are seasoning.
+		return use?.unit === 'ml' && (use.n >= 10 || parseVolume(i.amount)) ? use.n : 0;
+	};
+	const full = kept.reduce((sum, i) => sum + poured(i), 0);
+	const shaken = kept.some((i) => ['juice', 'fresh'].includes(ingredients.get(i.id)?.category ?? ''));
+	const profile = profileOf(recipe);
+	return {
+		id: shotId(recipe.id, ml),
+		name: `${recipe.name} Shot`,
+		style: `Shot · ${ml} ml`,
+		glass: 'Shot',
+		method: `${shaken ? 'Shake' : 'Stir'} with ice and strain into a shot glass.`,
+		note: recipe.note,
+		price: 0,
+		profile: profile === 'long' ? (shaken ? 'sour' : 'stirred') : profile,
+		...(recipe.color ? { color: recipe.color } : {}),
+		ingredients: kept.map((i) => {
+			const n = poured(i);
+			return n ? { id: i.id, amount: `${Math.round(((n * ml) / full) * 2) / 2} ml` } : { ...i };
+		})
+	};
+}
+
+/** The recipe behind a line of an order or a menu: a drink, or the shot of one. */
+export function findRecipe(core: CoreState, id: string): Recipe | undefined {
+	const recipes = allRecipes(core);
+	const recipe = recipes.find((r) => r.id === id);
+	if (recipe) return recipe;
+	const m = id.match(/^(.+)~(\d+)$/);
+	const base = m && recipes.find((r) => r.id === m[1]);
+	return base ? shotOf(base, Number(m[2]), new Map(allIngredients(core).map((i) => [i.id, i]))) : undefined;
+}
+
 export function ingredientNames(core: CoreState): Map<string, string> {
 	return new Map(allIngredients(core).map((i) => [i.id, i.name]));
 }
@@ -99,20 +148,28 @@ export interface MenuRow {
 	price: number;
 	missing: string[];
 	available: boolean;
+	/** On a shot's row: the drink it is a shot of. */
+	shotOf?: string;
 }
 
-/** An event's menu with availability worked out from the current stock. */
+/** An event's menu, drinks then shots, with availability worked out from the current stock. */
 export function menuRows(core: CoreState, event: BarEvent): MenuRow[] {
 	const stock = new Set(core.stock);
 	const byId = new Map(allRecipes(core).map((r) => [r.id, r]));
+	const ingredients = new Map(allIngredients(core).map((i) => [i.id, i]));
 	const rows: MenuRow[] = [];
+	const shots: MenuRow[] = [];
 	for (const item of event.items) {
 		const recipe = byId.get(item.recipeId);
 		if (!recipe) continue;
 		const m = missing(recipe, stock);
 		rows.push({ recipe, price: item.price, missing: m, available: m.length === 0 });
+		if (!item.shot) continue;
+		const shot = shotOf(recipe, item.shot.ml, ingredients);
+		const n = missing(shot, stock);
+		shots.push({ recipe: shot, price: item.shot.price, missing: n, available: n.length === 0, shotOf: recipe.id });
 	}
-	return rows;
+	return [...rows, ...shots];
 }
 
 export interface Supply {
