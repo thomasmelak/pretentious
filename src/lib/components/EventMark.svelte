@@ -8,6 +8,10 @@
 	let { name, logo, byline }: { name: string; logo?: Logo; byline?: string } = $props();
 
 	const house = $derived(theme.current.event);
+
+	const SITE = 'https://thomasmelak.github.io/pretentious/';
+	/** The line in three parts, so the bar's name in it can link to its site. */
+	const line = $derived((byline ?? house?.byline ?? '').split(/((?:the )?pretentious peacock)/i));
 </script>
 
 <div class:partner={house}>
@@ -17,7 +21,16 @@
 		<EventLogo {...house.logo} name={theme.current.label} />
 	{/if}
 </div>
-{#if house}<p>{byline ?? house.byline}</p>{/if}
+{#if house}
+	<p>
+		{#each line as part, i}{#if i % 2}<!-- A new tab, so nobody loses their place in the queue. --><a
+					href={SITE}
+					target="_blank"
+					rel="noopener"
+					aria-label={`${part}, opens our site in a new tab`}>{part}</a
+				>{:else}{part}{/if}{/each}
+	</p>
+{/if}
 
 <style>
 	/* The partner's logo crosses the eclipsed sun. */
@@ -49,5 +62,15 @@
 		margin-bottom: 10px;
 		text-align: center;
 		text-wrap: balance;
+	}
+	/* Tall enough for a thumb, without moving the lines around it. */
+	a {
+		display: inline-block;
+		padding: 10px 4px;
+		margin: -10px -4px;
+		color: inherit;
+		text-decoration-color: var(--gilt);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 4px;
 	}
 </style>
