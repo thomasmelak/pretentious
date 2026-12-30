@@ -471,17 +471,35 @@ test('every drink on the guest menu has a strength and a taste shape', async () 
 	expect(t.abv).toBeGreaterThan(0);
 });
 
-test('each Eclipse drink is a 70 ml base plus a mixer, and its shot is half of that base', () => {
-	const ml = (id: string) =>
-		new Map(RECIPES.find((r) => r.id === id)!.ingredients.map((i) => [i.id, usage(i.amount)!.n]));
-	const sum = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
-	for (const id of ['penumbra', 'diamond-ring', 'blood-moon', 'solar-flare', 'totality', 'white-halo']) {
-		const long = ml(id);
-		const shot = ml(`${id}-shot`);
-		long.delete('soda');
-		long.delete('tonic');
-		expect(sum(long), id).toBe(70);
-		expect(sum(shot), id).toBe(35);
-		for (const [i, n] of shot) expect(long.get(i), `${id}: ${i}`).toBe(n * 2);
-	}
+test('any drink can also be sold as a shot, with its own size and price', () => {
+	let core = run([
+		{ type: 'stock.set', ids: ['gin', 'lemon', 'simple', 'soda'], inStock: true },
+		{ type: 'event.create', id: 'e1', name: 'Beach', date: '2027-01-02' },
+		{ type: 'menu.add', eventId: 'e1', items: [{ recipeId: 'tom-collins', price: 700 }] },
+		{ type: 'menu.shot', eventId: 'e1', recipeId: 'tom-collins', shot: { price: 300, ml: 35 } },
+		{ type: 'level.set', id: 'gin', unit: 'ml', full: 750, left: 750 }
+	]);
+	const shot = publicMenu(core).items.find((i) => i.name === 'Tom Collins Shot')!;
+	assertEquals([shot.id, shot.price, shot.glass, shot.style], ['tom-collins~35', 300, 'Shot', 'Shot · 35 ml']);
+	// 60 + 22.5 + 22.5 ml without the soda, shrunk to 35.
+	assertEquals(shot.ingredients.map((i) => i.amount), ['20 ml', '7.5 ml', '7.5 ml']);
+
+	// It is ordered at its own price, and pouring it uses a shot's worth of stock.
+	const order = buildOrder(core, { eventId: 'e1', payment: 'cash', lines: [{ recipeId: shot.id, qty: 2 }] }, 'o1', 'now');
+	assertEquals([order.total, order.lines[0].name], [600, 'Tom Collins Shot']);
+	core = applyOp(core, { type: 'pour', recipeId: shot.id, qty: 2 });
+	assertEquals(core.levels?.gin.left, 710);
+
+	// Without soda the long drink goes, the shot stays. Repricing the drink leaves the shot alone.
+	core = applyOp(core, { type: 'stock.set', ids: ['soda'], inStock: false });
+	assertEquals(publicMenu(core).items.map((i) => i.id), ['tom-collins~35']);
+	core = applyOp(core, { type: 'menu.price', eventId: 'e1', recipeId: 'tom-collins', price: 800 });
+	assertEquals(core.events[0].items[0].shot, { price: 300, ml: 35 });
+
+	const set = (shot: { price: number; ml: number } | null) =>
+		applyOp(core, { type: 'menu.shot', eventId: 'e1', recipeId: 'tom-collins', shot });
+	assertThrows(() => set({ price: 300, ml: 0 }));
+	assertThrows(() => set({ price: 300, ml: 500 }));
+	assertEquals(set(null).events[0].items[0].shot, undefined);
+	assertEquals(publicMenu(set(null)).items, []);
 });

@@ -9,7 +9,7 @@
 	import { paysFirst, whoFor } from '#lib/shared/guest.ts';
 	import { clock, money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
-	import { menuRows, orderNumbers, profileOf, queue, roundsText, statusOf, totals } from '#lib/shared/logic.ts';
+	import { menuRows, orderNumbers, profileOf, queue, roundsText, statusOf, totals, findRecipe } from '#lib/shared/logic.ts';
 	import type { Payment } from '#lib/shared/types.ts';
 	import { clearTicket, ticket } from '#lib/stores/ticket.ts';
 	import { toasts } from '#lib/toast.svelte.ts';
@@ -22,7 +22,6 @@
 	const openBar = $derived(Boolean(event?.openBar));
 	const ready = $derived(event ? queue(bar.orders, event.id, 'ready') : []);
 	const numbers = $derived(orderNumbers(bar.orders));
-	const recipes = $derived(new Map(bar.recipes.map((r) => [r.id, r])));
 
 	// Keep an eye on the bar so finished drinks show up quickly.
 	onMount(() => bar.watch(4000));
@@ -107,7 +106,7 @@
 				>
 					<span class="glasses" aria-hidden="true">
 						{#each o.lines.slice(0, 4) as l (l.recipeId)}
-							{@const rec = recipes.get(l.recipeId)}
+							{@const rec = findRecipe(bar.core, l.recipeId)}
 							<GlassIcon glass={rec?.glass} size={30} color={rec?.color} fizz={rec ? profileOf(rec) === 'long' : false} />
 						{/each}
 					</span>

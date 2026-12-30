@@ -1,5 +1,5 @@
 import { CATEGORIES, FAMILIES, INGREDIENTS, PROFILES, RECIPES } from './catalog.ts';
-import { allIngredients, allRecipes } from './logic.ts';
+import { allIngredients, findRecipe, SHOT_RANGE } from './logic.ts';
 import { usage } from './measure.ts';
 import type { Category, CoreState, Family, Ingredient, MenuItem, Op, Recipe } from './types.ts';
 import { THEME_IDS } from './types.ts';
@@ -116,7 +116,7 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 		case 'pour': {
 			const qty = Math.trunc(Number(op.qty));
 			if (!s.levels || !qty || Math.abs(qty) > 999) break;
-			const recipe = allRecipes(s).find((r) => r.id === op.recipeId);
+			const recipe = findRecipe(s, op.recipeId);
 			if (!recipe) break;
 			const category = new Map(allIngredients(s).map((i) => [i.id, i.category]));
 			for (const i of recipe.ingredients) {
@@ -295,6 +295,20 @@ export function applyOp(state: CoreState, op: Op): CoreState {
 		case 'menu.price': {
 			const item = event(op.eventId).items.find((i) => i.recipeId === op.recipeId);
 			if (item) item.price = price(op.price);
+			break;
+		}
+		case 'menu.shot': {
+			const item = event(op.eventId).items.find((i) => i.recipeId === op.recipeId);
+			if (!item) throw new Error('That drink is not on the menu.');
+			if (!op.shot) {
+				delete item.shot;
+				break;
+			}
+			const ml = Math.round(Number(op.shot.ml));
+			if (!(ml >= SHOT_RANGE[0] && ml <= SHOT_RANGE[1])) {
+				throw new Error(`A shot is ${SHOT_RANGE[0]} to ${SHOT_RANGE[1]} ml.`);
+			}
+			item.shot = { price: price(op.shot.price), ml };
 			break;
 		}
 		case 'currency.set': {

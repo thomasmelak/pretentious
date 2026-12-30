@@ -312,53 +312,6 @@ export const RECIPES: Recipe[] = [
 		'Gin and lemon, promoted to sparkling.', 'Lemon twist')
 ];
 
-/**
- * The Eclipse menu: one 70 ml base (spirit, syrup, lemon) for every drink, lengthened with
- * soda or tonic when served. Each is also poured as a shot: half the base, no mixer.
- */
-const eclipse = (
-	id: string,
-	name: string,
-	price: number,
-	spirit: 'gin' | 'vodka',
-	syrup: string,
-	mixer: 'soda' | 'tonic',
-	color: string,
-	note: string
-): Recipe[] => [
-	{
-		...r(id, name, 'Built · Long', 'Highball', price,
-			[[spirit, '45 ml'], [syrup, '15 ml'], ['lemon', '10 ml'], [mixer, '120 ml']],
-			`Build over ice and top with ${mixer}. From a batch of spirit and syrup: pour 60 ml, then add the lemon.`,
-			note, 'Lemon wheel'),
-		color,
-		profile: 'long'
-	},
-	{
-		...r(`${id}-shot`, `${name} Shot`, 'Shot · Sour', 'Shot', 300,
-			[[spirit, '22.5 ml'], [syrup, '7.5 ml'], ['lemon', '5 ml']],
-			'Shake with ice and strain. From a batch of spirit and syrup: use 30 ml, then add the lemon.',
-			note),
-		color,
-		profile: 'sour'
-	}
-];
-
-RECIPES.push(
-	...eclipse('penumbra', 'Penumbra', 600, 'gin', 'mint-syrup', 'soda', '#A9D9A0',
-		'Gin and cool mint. The shade before the dark.'),
-	...eclipse('diamond-ring', 'Diamond Ring', 600, 'gin', 'lemon-syrup', 'tonic', '#F2E28C',
-		'Gin and lemon, with one bright flash.'),
-	...eclipse('blood-moon', 'Blood Moon', 700, 'vodka', 'raspberry-syrup', 'soda', '#D43A5A',
-		'Vodka and raspberry, red for all the right reasons.'),
-	...eclipse('solar-flare', 'Solar Flare', 700, 'vodka', 'peach-syrup', 'soda', '#F5A65B',
-		'Vodka and ripe peach. Warm, with a flicker of trouble.'),
-	...eclipse('totality', 'Totality', 800, 'gin', 'blackcurrant-syrup', 'tonic', '#5B2A6B',
-		'Gin and blackcurrant, as dark as the day gets.'),
-	...eclipse('white-halo', 'White Halo', 800, 'vodka', 'orgeat', 'soda', '#F1EBDC',
-		'Vodka and almond, pale and glowing. Contains almonds.')
-);
-
 /** Colour in the glass and flavour profile for each classic. */
 const LOOKS: Record<string, [color: string, profile: Profile]> = {
 	martini: ['#E9E3C4', 'stirred'],
