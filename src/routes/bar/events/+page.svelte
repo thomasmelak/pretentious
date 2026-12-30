@@ -237,7 +237,7 @@
 		height: auto;
 	}
 	.settings a {
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
 	}
 	.looks {
 		display: grid;
