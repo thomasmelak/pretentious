@@ -77,10 +77,12 @@
 
 	// An order can land while the bartender is further down the page, on a recipe.
 	let seen: Set<string> | null = null;
+	let panel = $state<HTMLElement>();
+	const outOfSight = () => (panel?.getBoundingClientRect().top ?? 0) < 0;
 	$effect(() => {
 		const sent = atBar.filter((c) => c.order?.status === 'pending');
 		for (const { place, order } of sent) {
-			if (seen && order && !seen.has(order.id)) toasts.push(`Number ${place.number} has ordered: ${roundsText(order)}.`, 'ok', 6000);
+			if (seen && order && !seen.has(order.id) && outOfSight()) toasts.push(`Number ${place.number} has ordered: ${roundsText(order)}.`, 'ok');
 		}
 		seen = new Set([...(seen ?? []), ...sent.map((c) => c.order!.id)]);
 	});
@@ -91,8 +93,7 @@
 	async function paid(p: Place, order: Order, payment?: Payment) {
 		if (busy) return;
 		busy = true;
-		if (await bar.accept(order, payment)) toasts.push(`Number ${p.number} is ready to make.`, 'ok');
-		else if (bar.error) toasts.push(bar.error, 'out', 8000);
+		if (!(await bar.accept(order, payment)) && bar.error) toasts.push(bar.error, 'out', 8000);
 		busy = false;
 	}
 
@@ -148,7 +149,7 @@
 </script>
 
 {#if show}
-	<section class="queue card" aria-label="Guest queue">
+	<section bind:this={panel} class="queue card" aria-label="Guest queue">
 		<div class="spread">
 			<h2>Queue</h2>
 			<span class="muted">{waiting.length} waiting</span>

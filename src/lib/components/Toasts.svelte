@@ -34,6 +34,10 @@
 		pointer-events: none;
 		transition: bottom 300ms ease;
 	}
+	:global(body.toasts-top) .toasts {
+		top: calc(8px + env(safe-area-inset-top, 0px));
+		bottom: auto;
+	}
 	.toast {
 		pointer-events: auto;
 		font: inherit;
