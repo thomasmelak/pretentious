@@ -1,6 +1,6 @@
 -- The Eclipse menu (Sir, 2026-12-30), saved as the bar's own data: five house recipes that can be
 -- edited or deleted on the Recipes screen. Three open on the "Eclipse Day One" menu at 600-700
--- birr (Diamond Ring, Blood Moon, Solar Flare), each also sold as a 35 ml shot at 300. They replace
+-- birr (First Light, Blood Moon, Solar Flare), each also sold as a 35 ml shot at 300. They replace
 -- what is on that menu now, and their ingredients are marked in stock so guests see them. The
 -- other two wait on the Recipes screen until their ingredients are bought. Does nothing if
 -- there is no event of that name. Past orders are untouched.
@@ -17,7 +17,7 @@ SET
 					SELECT value FROM json_each(core.data, '$.customRecipes')
 					UNION ALL
 					SELECT value FROM json_each('[
-						{"id": "diamond-ring", "name": "Diamond Ring", "style": "Built · Long", "glass": "Highball", "price": 600, "custom": true, "profile": "long", "color": "#F2E28C", "note": "Gin and lemon, with one bright flash.", "garnish": "Lemon wheel", "method": "Build over ice and top with soda. From a batch of spirit and syrup: pour 60 ml, then add the lemon.", "ingredients": [{"id": "gin", "amount": "45 ml"}, {"id": "lemon-syrup", "amount": "15 ml"}, {"id": "lemon", "amount": "10 ml"}, {"id": "soda", "amount": "120 ml"}]},
+						{"id": "first-light", "name": "First Light", "style": "Built · Long", "glass": "Highball", "price": 600, "custom": true, "profile": "long", "color": "#F2E28C", "note": "Gin and lemon, with one bright flash.", "garnish": "Lemon wheel", "method": "Build over ice and top with soda. From a batch of spirit and syrup: pour 60 ml, then add the lemon.", "ingredients": [{"id": "gin", "amount": "45 ml"}, {"id": "lemon-syrup", "amount": "15 ml"}, {"id": "lemon", "amount": "10 ml"}, {"id": "soda", "amount": "120 ml"}]},
 						{"id": "blood-moon", "name": "Blood Moon", "style": "Built · Long", "glass": "Highball", "price": 700, "custom": true, "profile": "long", "color": "#D43A5A", "note": "Vodka and raspberry, red for all the right reasons.", "garnish": "Lemon wheel", "method": "Build over ice and top with soda. From a batch of spirit and syrup: pour 60 ml, then add the lemon.", "ingredients": [{"id": "vodka", "amount": "45 ml"}, {"id": "raspberry-syrup", "amount": "15 ml"}, {"id": "lemon", "amount": "10 ml"}, {"id": "soda", "amount": "120 ml"}]},
 						{"id": "solar-flare", "name": "Solar Flare", "style": "Built · Long", "glass": "Highball", "price": 700, "custom": true, "profile": "long", "color": "#F5A65B", "note": "Vodka and ripe peach. Warm, with a flicker of trouble.", "garnish": "Lemon wheel", "method": "Build over ice and top with soda. From a batch of spirit and syrup: pour 60 ml, then add the lemon.", "ingredients": [{"id": "vodka", "amount": "45 ml"}, {"id": "peach-syrup", "amount": "15 ml"}, {"id": "lemon", "amount": "10 ml"}, {"id": "soda", "amount": "120 ml"}]},
 						{"id": "totality", "name": "Totality", "style": "Built · Long", "glass": "Highball", "price": 800, "custom": true, "profile": "long", "color": "#5B2A6B", "note": "Gin and blackcurrant, as dark as the day gets.", "garnish": "Lemon wheel", "method": "Build over ice and top with tonic. From a batch of spirit and syrup: pour 60 ml, then add the lemon.", "ingredients": [{"id": "gin", "amount": "45 ml"}, {"id": "blackcurrant-syrup", "amount": "15 ml"}, {"id": "lemon", "amount": "10 ml"}, {"id": "tonic", "amount": "120 ml"}]},
@@ -29,7 +29,7 @@ SET
 				)
 			)),
 			'$.events[' || e.key || '].items', json('[
-				{"recipeId": "diamond-ring", "price": 600, "shot": {"price": 300, "ml": 35}},
+				{"recipeId": "first-light", "price": 600, "shot": {"price": 300, "ml": 35}},
 				{"recipeId": "blood-moon", "price": 700, "shot": {"price": 300, "ml": 35}},
 				{"recipeId": "solar-flare", "price": 700, "shot": {"price": 300, "ml": 35}}
 			]'),
