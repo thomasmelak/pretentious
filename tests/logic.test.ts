@@ -444,3 +444,29 @@ test('the look is one switch for the whole bar, and guests see it', () => {
 	expect(core.theme).toBeUndefined();
 	expect(() => applyOp(core, { type: 'theme.set', theme: 'nope' } as unknown as Op)).toThrow('Unknown theme.');
 });
+
+test('every drink on the guest menu has a strength and a taste shape', async () => {
+	const { tasteOf, strengthOf } = await import('../src/lib/shared/taste.ts');
+	const byId = new Map(INGREDIENTS.map((i) => [i.id, i]));
+	const of = (id: string) => {
+		const r = RECIPES.find((x) => x.id === id)!;
+		return tasteOf(r.ingredients, r.method, byId);
+	};
+	const martini = of('martini');
+	const daiquiri = of('daiquiri');
+	const negroni = of('negroni');
+	const spritz = of('aperol-spritz');
+	// Stronger drinks score stronger, after the ice.
+	expect(martini.abv).toBeGreaterThan(daiquiri.abv);
+	expect(daiquiri.abv).toBeGreaterThan(spritz.abv);
+	expect(strengthOf(martini.abv)).toBe(5);
+	expect(strengthOf(0)).toBe(0);
+	// Each drink leads with the taste you would expect.
+	expect(daiquiri.taste.sour).toBeGreaterThan(daiquiri.taste.bitter);
+	expect(negroni.taste.bitter).toBeGreaterThan(negroni.taste.sour);
+	for (const v of Object.values(martini.taste)) expect(v >= 0 && v <= 1).toBe(true);
+	// The bar's own ingredients get a guess from their shelf rather than nothing.
+	const own = new Map(byId).set('tej', { id: 'tej', name: 'Tej', category: 'wine', custom: true });
+	const t = tasteOf([{ id: 'tej', amount: '3 oz' }], 'Build over ice.', own);
+	expect(t.abv).toBeGreaterThan(0);
+});
