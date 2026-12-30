@@ -103,22 +103,36 @@
 	);
 	const onTheWay = $derived(myOrders.filter((o) => !o.declined && o.status !== 'served'));
 
-	const items = $derived(menu?.items ?? []);
+	// Every category the bar sends gets its own tab, and the filters work inside the open one.
+	const categoryOf = (item: Item) => item.category ?? 'Drinks';
+	let tabPick = $state('');
+	const tabs = $derived([...new Set((menu?.items ?? []).map(categoryOf))]);
+	const tab = $derived(tabs.includes(tabPick) ? tabPick : tabs[0]);
+	const items = $derived((menu?.items ?? []).filter((i) => categoryOf(i) === tab));
+	/** Shots are mostly poured alike: then the size and price are said once, above the list. */
+	const allShots = $derived(items.length > 0 && items.every((i) => i.shot));
+	const oneSize = $derived(allShots && items.every((i) => i.shot?.ml === items[0].shot?.ml));
+	const onePrice = $derived(allShots && items.every((i) => i.price === items[0].price));
+	/** An allergy warning in a drink's note, such as "Contains almonds". */
+	const warning = (note: string) => note.match(/\bcontains [^.!]+/i)?.[0];
+	const inVoice = (note: string) =>
+		theme.current.brand === 'rosebar' ? note.replace(/the peacock/gi, 'the rose') : note;
 	const currency = $derived(menu?.currency ?? 'ETB');
 	const openBar = $derived(Boolean(menu?.event?.openBar));
 	const spirits = $derived(SPIRIT_GROUPS.filter((g) => items.some((i) => spiritKey(i) === g.id)));
 	const moods = $derived(PROFILES.filter((p) => items.some((i) => i.profile === p.id)));
+	// A pick only counts while the open tab has something for it.
+	const spirit = $derived(spirits.some((s) => s.id === spiritPick) ? spiritPick : 'all');
+	const mood = $derived(moods.some((m) => m.id === moodPick) ? moodPick : 'all');
 	const shown = $derived(
-		items.filter(
-			(i) =>
-				(spiritPick === 'all' || spiritKey(i) === spiritPick) &&
-				(moodPick === 'all' || i.profile === moodPick)
-		)
+		items.filter((i) => (spirit === 'all' || spiritKey(i) === spirit) && (mood === 'all' || i.profile === mood))
 	);
 	const groups = $derived(
-		SPIRIT_GROUPS.map((g) => ({ ...g, items: shown.filter((i) => spiritKey(i) === g.id) })).filter(
-			(g) => g.items.length
-		)
+		allShots
+			? [{ id: 'shots', label: '', items: shown }].filter((g) => g.items.length)
+			: SPIRIT_GROUPS.map((g) => ({ ...g, items: shown.filter((i) => spiritKey(i) === g.id) })).filter(
+					(g) => g.items.length
+				)
 	);
 	async function load() {
 		let next: PublicMenu;
@@ -374,70 +388,92 @@
 
 		{#if items.length}
 			<div class="tools">
-				<fieldset>
-					<legend>Pick a spirit</legend>
-					<div class="chips" role="group">
-						<button type="button" class="chip" aria-pressed={spiritPick === 'all'} onclick={() => (spiritPick = 'all')}>
+				<div class="bar">
+					{#if tabs.length > 1}
+						<div class="tabs" role="group" aria-label="Menu">
+							{#each tabs as t (t)}
+								<button
+									type="button"
+									class="tab"
+									aria-pressed={tab === t}
+									disabled={choosing}
+									onclick={() => {
+										tabPick = t;
+										open = null;
+									}}
+								>
+									{t}
+								</button>
+							{/each}
+						</div>
+					{/if}
+					<button type="button" class="btn small decide" onclick={choose} disabled={choosing || !shown.length}>
+						{choosing ? 'Deliberating' : voice.choose}
+					</button>
+				</div>
+				<div class="chips">
+					<div role="group" aria-label="Pick a spirit">
+						<button type="button" class="chip" aria-pressed={spirit === 'all'} onclick={() => (spiritPick = 'all')}>
 							Any spirit
 						</button>
 						{#each spirits as sp (sp.id)}
 							<button
 								type="button"
 								class="chip"
-								aria-pressed={spiritPick === sp.id}
+								aria-pressed={spirit === sp.id}
 								onclick={() => (spiritPick = sp.id)}
 							>
 								{sp.label}
 							</button>
 						{/each}
 					</div>
-				</fieldset>
-				<fieldset>
-					<legend>Pick a mood</legend>
-					<div class="chips" role="group">
-						<button type="button" class="chip" aria-pressed={moodPick === 'all'} onclick={() => (moodPick = 'all')}>
+					<div role="group" aria-label="Pick a mood">
+						<button type="button" class="chip" aria-pressed={mood === 'all'} onclick={() => (moodPick = 'all')}>
 							Any mood
 						</button>
 						{#each moods as m (m.id)}
-							<button
-								type="button"
-								class="chip"
-								aria-pressed={moodPick === m.id}
-								onclick={() => (moodPick = m.id)}
-							>
+							<button type="button" class="chip" aria-pressed={mood === m.id} onclick={() => (moodPick = m.id)}>
 								<ProfileIcon profile={m.id} size={18} />
 								{m.label}
 							</button>
 						{/each}
 					</div>
-				</fieldset>
-				<button type="button" class="btn decide" onclick={choose} disabled={choosing || !shown.length}>
-					{choosing ? 'Deliberating' : voice.choose}
-				</button>
+				</div>
 			</div>
+
+			{#if oneSize || (onePrice && !openBar)}
+				<p class="terms">
+					{#if oneSize}<span>{items[0].shot?.ml} ml each</span>{/if}
+					{#if onePrice && !openBar}<span class="price">{money(items[0].price, currency)}</span>{/if}
+				</p>
+			{/if}
 
 			{#each groups as group (group.id)}
 				<section class="group" in:fade={{ duration: calm(300) }}>
-					<h2 class="group-head">
-						<span>{group.label}</span>
-						<span class="count">{group.items.length}</span>
-					</h2>
+					{#if group.label}
+						<h2 class="group-head">
+							<span>{group.label}</span>
+							<span class="count">{group.items.length}</span>
+						</h2>
+					{/if}
 					<ul class="drinks">
 						{#each group.items as item (item.id)}
 							{@const profile = PROFILE_BY_ID.get(item.profile)}
+							{@const warn = item.shot && warning(item.note)}
 							<li
 								id={`drink-${item.id}`}
 								class:open={open === item.id}
 								class:lit={spotlight === item.id}
+								class:shot={item.shot}
 								style:--drink={item.color}
 								animate:flip={{ duration: calm(450) }}
 								in:fly={{ y: 18, duration: calm(450) }}
 								out:fade={{ duration: calm(200) }}
 							>
 								<div class="top">
-									<GlassIcon glass={item.glass} size={48} color={item.color} fizz={item.profile === 'long'} />
+									<GlassIcon glass={item.glass} size={item.shot ? 34 : 42} color={item.color} fizz={item.profile === 'long'} />
 									<div class="what">
-										<p class="eyebrow">{item.style}</p>
+										{#if !item.shot}<p class="eyebrow">{item.style}</p>{/if}
 										<h3>
 											<button
 												type="button"
@@ -446,19 +482,21 @@
 												aria-controls={`more-${item.id}`}
 												onclick={() => (open = open === item.id ? null : item.id)}
 											>
-												{item.name}
+												{item.shot?.of ?? item.name}
 											</button>
 										</h3>
-										{#if profile}
-											<p class="profile"><ProfileIcon profile={profile.id} size={18} /> {profile.label}</p>
-										{/if}
-										{#if item.abv !== undefined}
-											<p class="strength-row"><StrengthMeter abv={item.abv} /></p>
-										{/if}
-										<p class="note">{theme.current.brand === 'rosebar' ? item.note.replace(/the peacock/gi, 'the rose') : item.note}</p>
+										{#if warn}<p class="warn">{warn}</p>{/if}
+										{#if !item.shot}<p class="note">{inVoice(item.note)}</p>{/if}
+										<div class="facts">
+											{#if item.shot && !oneSize}<span class="ml">{item.shot.ml} ml</span>{/if}
+											{#if profile}
+												<span class="profile"><ProfileIcon profile={profile.id} size={18} /> {profile.label}</span>
+											{/if}
+											{#if item.abv !== undefined}<StrengthMeter abv={item.abv} />{/if}
+										</div>
 									</div>
 									<div class="side">
-										{#if !openBar}<span class="price">{money(item.price, currency)}</span>{/if}
+										{#if !openBar && !onePrice}<span class="price">{money(item.price, currency)}</span>{/if}
 										{#if item.taste && open !== item.id}
 											<button
 												type="button"
@@ -466,7 +504,7 @@
 												aria-label={`How ${item.name} tastes`}
 												onclick={() => (open = item.id)}
 											>
-												<FlavourChart taste={item.taste} size={46} name={item.name} />
+												<FlavourChart taste={item.taste} size={44} name={item.name} />
 											</button>
 										{/if}
 										{#if canOrder}
@@ -487,6 +525,7 @@
 								</div>
 								{#if open === item.id}
 									<div id={`more-${item.id}`} class="more" transition:slide={{ duration: calm(350) }}>
+										{#if item.shot}<p class="note">{inVoice(item.note)}</p>{/if}
 										{#if item.taste}
 											<div class="taste">
 												<FlavourChart taste={item.taste} size={280} name={item.name} />
@@ -640,68 +679,91 @@
 	}
 	.menu {
 		max-width: 720px;
-		padding-block: 20px 48px;
+		padding-block: 8px 32px;
 	}
 	.hero {
 		text-align: center;
 	}
 	.bird {
-		width: min(100%, 340px);
+		width: min(100%, 150px);
 		margin: 0 auto;
 	}
 	.bird.rose {
-		width: min(100%, 300px);
-		margin-block: 12px 8px;
+		width: min(100%, 140px);
+		margin-block: 4px;
 	}
 	.opinion {
-		min-height: 2.8em;
+		min-height: 1.4em;
 		margin: 0 auto;
-		max-width: 26ch;
 		color: var(--gilt);
 	}
 	header {
 		text-align: center;
-		padding-bottom: 24px;
+		padding-bottom: 14px;
 	}
 	header h1 {
-		margin-top: 8px;
+		margin-top: 2px;
 	}
 
 	.tools {
 		display: grid;
-		gap: 18px;
-		padding: 22px 0 24px;
+		gap: 12px;
+		padding: 14px 0 0;
 		border-top: 1px solid var(--line);
 	}
-	fieldset {
-		border: 0;
-		margin: 0;
-		padding: 0;
-		min-width: 0;
-	}
-	legend {
-		font-size: 12px;
-		letter-spacing: 0.2em;
-		text-transform: uppercase;
-		font-weight: 600;
-		color: var(--muted);
-		margin-bottom: 10px;
-	}
-	.chips {
+	.bar {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px 16px;
+	}
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 20px;
+	}
+	.tab {
+		font: inherit;
+		font-family: var(--f-display);
+		font-size: 26px;
+		line-height: 1.2;
+		min-height: 44px;
+		padding: 4px 0;
+		color: var(--muted);
+		background: none;
+		border: 0;
+		border-bottom: 3px solid transparent;
+		cursor: pointer;
+	}
+	.tab[aria-pressed='true'] {
+		color: var(--heading);
+		border-bottom-color: var(--gilt);
+	}
+	/* One line of filters. It scrolls sideways when the bar has many. */
+	.chips {
+		display: flex;
+		gap: 20px;
+		margin-inline: -16px;
+		padding: 2px 16px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.chips > div {
+		display: flex;
+		flex: none;
+		gap: 6px;
 	}
 	.chip {
 		font: inherit;
-		font-size: 15px;
+		font-size: 14px;
 		white-space: nowrap;
 		color: var(--vellum);
 		background: none;
 		border: 1px solid var(--line);
 		border-radius: 999px;
-		padding: 9px 16px 7px;
-		min-height: 42px;
+		padding: 8px 11px 6px;
+		min-height: 40px;
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
@@ -728,21 +790,47 @@
 		color: var(--ink);
 	}
 	.decide {
-		justify-self: start;
-	}
-	.group {
-		margin-top: 8px;
+		min-height: 40px;
+		margin-left: auto;
+		padding-inline: 10px;
+		letter-spacing: 0.02em;
 	}
 	.group-head {
 		display: flex;
 		align-items: baseline;
 		gap: 12px;
-		padding: 26px 0 10px;
+		padding: 14px 0 6px;
 		border-bottom: 1px solid var(--gilt);
-		font-size: 34px;
+		font-size: 24px;
 	}
 	.group-head .count {
 		font-family: var(--f-sans);
+		font-size: 14px;
+		color: var(--muted);
+	}
+	.terms {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		padding: 14px 0 8px;
+		border-bottom: 1px solid var(--gilt);
+		font-size: 17px;
+		color: var(--muted);
+	}
+	.terms .price {
+		font-size: 22px;
+	}
+	.warn {
+		font-size: 15px;
+		color: var(--vellum);
+	}
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 14px;
+	}
+	.facts .ml {
 		font-size: 14px;
 		color: var(--muted);
 	}
@@ -762,7 +850,7 @@
 	}
 	.drinks li {
 		position: relative;
-		padding: 22px 12px;
+		padding: 12px;
 		margin-inline: -12px;
 		border-bottom: 1px solid var(--line);
 		transition:
@@ -780,11 +868,24 @@
 	.top {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
-		gap: 14px;
+		gap: 10px;
 		align-items: start;
 	}
+	.shot .top {
+		align-items: center;
+	}
+	.shot .top :global(.glass) {
+		margin-top: 0;
+	}
+	.shot .side {
+		grid-auto-flow: column;
+		align-items: center;
+	}
+	.drinks li.shot {
+		padding-block: 7px;
+	}
 	.top :global(.glass) {
-		margin-top: 14px;
+		margin-top: 8px;
 		transition: transform 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	li:hover .top :global(.glass),
@@ -792,12 +893,20 @@
 	li.lit .top :global(.glass) {
 		transform: rotate(-8deg) translateY(-2px);
 	}
+	.group {
+		margin-top: 0;
+	}
+	.what .note {
+		font-size: 18px;
+		line-height: 1.2;
+	}
 	.what {
 		display: grid;
-		gap: 4px;
+		gap: 2px;
 	}
 	h3 {
-		font-size: 30px;
+		font-size: 25px;
+		line-height: 1.15;
 	}
 	.toggle {
 		all: unset;
@@ -816,19 +925,14 @@
 	.side {
 		display: grid;
 		justify-items: end;
-		gap: 10px;
+		gap: 4px;
 	}
 	.side .price {
 		font-size: 20px;
-		padding-top: 18px;
-	}
-	.strength-row {
-		margin-top: 4px;
 	}
 	.mini-taste {
 		all: unset;
 		display: block;
-		margin-top: 10px;
 		cursor: pointer;
 		border-radius: 50%;
 	}

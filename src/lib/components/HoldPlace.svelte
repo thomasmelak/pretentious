@@ -91,8 +91,9 @@
 <style>
 	.hold {
 		display: grid;
-		gap: 14px;
-		margin-bottom: 24px;
+		gap: 8px;
+		padding: 14px 16px;
+		margin-bottom: 16px;
 		border-color: var(--gilt);
 		text-align: center;
 	}
@@ -118,7 +119,8 @@
 		grid-template-columns: auto 1fr;
 		gap: 18px;
 		align-items: center;
-		margin-bottom: 24px;
+		padding-block: 12px;
+		margin-bottom: 16px;
 		border-color: var(--gilt);
 		color: var(--vellum);
 		text-decoration: none;

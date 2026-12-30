@@ -148,8 +148,9 @@ export interface MenuRow {
 	price: number;
 	missing: string[];
 	available: boolean;
-	/** On a shot's row: the drink it is a shot of. */
+	/** On a shot's row: the id and name of the drink it is a shot of, and its size. */
 	shotOf?: string;
+	shot?: { of: string; ml: number };
 }
 
 /** An event's menu, drinks then shots, with availability worked out from the current stock. */
@@ -167,7 +168,7 @@ export function menuRows(core: CoreState, event: BarEvent): MenuRow[] {
 		if (!item.shot) continue;
 		const shot = shotOf(recipe, item.shot.ml, ingredients);
 		const n = missing(shot, stock);
-		shots.push({ recipe: shot, price: item.shot.price, missing: n, available: n.length === 0, shotOf: recipe.id });
+		shots.push({ recipe: shot, price: item.shot.price, missing: n, available: n.length === 0, shotOf: recipe.id, shot: { of: recipe.name, ml: item.shot.ml } });
 	}
 	return [...rows, ...shots];
 }
@@ -236,9 +237,11 @@ export function publicMenu(core: CoreState): PublicMenu {
 		items: event
 			? menuRows(core, event)
 					.filter((row) => row.available)
-					.map(({ recipe, price }) => ({
+					.map(({ recipe, price, shot }) => ({
 						id: recipe.id,
 						name: recipe.name,
+						category: shot ? 'Shots' : 'Drinks',
+						...(shot ? { shot } : {}),
 						style: recipe.style,
 						glass: recipe.glass,
 						note: recipe.note,

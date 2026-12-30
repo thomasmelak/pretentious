@@ -121,8 +121,9 @@ What keeps it from being abused (`src/lib/shared/guest.ts`, `worker/index.ts`):
 
 Any drink on an event's menu can also be sold as a shot: tick "Also sell as a shot" under it
 and set the size and price. The app works out the shot from the recipe, without the soda,
-tonic or other mixer, so it stays available when only the mixer has run out. Guests and staff
-see it as its own item, and pouring it uses a shot's worth of stock.
+tonic or other mixer, so it stays available when only the mixer has run out. Guests find shots under
+their own tab on the menu, staff see them in their own section, and pouring one uses a shot's worth of
+stock. The guest menu shows a tab for every `category` the API sends.
 
 ## How availability works
 

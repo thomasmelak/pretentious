@@ -287,6 +287,10 @@ export interface PublicMenu {
 	items: {
 		id: string;
 		name: string;
+		/** The tab it is listed under. The guest menu shows a tab for every category it is sent. */
+		category: string;
+		/** On a shot: its size, and the name of the drink it is a shot of. */
+		shot?: { of: string; ml: number };
 		style: string;
 		glass: string;
 		note: string;
