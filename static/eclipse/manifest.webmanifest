@@ -1,0 +1,12 @@
+{
+	"name": "Eclipse, by Pretentious Peacock",
+	"short_name": "Eclipse",
+	"start_url": "..",
+	"display": "standalone",
+	"background_color": "#070503",
+	"theme_color": "#070503",
+	"icons": [
+		{ "src": "app-icon-192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "app-icon-512.png", "sizes": "512x512", "type": "image/png" }
+	]
+}

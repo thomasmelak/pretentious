@@ -5,6 +5,7 @@
 	import { api } from '#lib/api.ts';
 	import { botCheck, guest, orderLink } from '#lib/guest.svelte.ts';
 	import { GUEST_LIMITS, NAME_MAX } from '#lib/shared/guest.ts';
+	import EventMark from '#lib/components/EventMark.svelte';
 	import FlavourChart from '#lib/components/FlavourChart.svelte';
 	import HoldPlace from '#lib/components/HoldPlace.svelte';
 	import GlassIcon from '#lib/components/GlassIcon.svelte';
@@ -340,11 +341,14 @@
 
 <main class="wrap menu" class:has-round={roundCount > 0 && canOrder}>
 	<div class="hero">
-		{#if theme.current.brand === 'rosebar'}
+		{#if theme.current.event}
+			<EventMark name={menu?.event?.name ?? ''} logo={menu?.event?.logo} byline={menu?.event?.byline} />
+		{:else if theme.current.brand === 'rosebar'}
 			<div class="bird rose"><Rose bind:this={peacock} onruffle={opine} /></div>
 		{:else}
 			<div class="bird"><Peacock bind:this={peacock} onruffle={opine} /></div>
 		{/if}
+		{#if menu?.event && !theme.current.event}<EventMark {...menu.event} />{/if}
 		<p class="opinion note" aria-live="polite">
 			{#key opinion}
 				<span in:fade={{ duration: calm(400) }}>{opinion || ' '}</span>
@@ -691,6 +695,9 @@
 	.bird.rose {
 		width: min(100%, 140px);
 		margin-block: 4px;
+	}
+	:global(:root[data-theme='eclipse']) dialog :is(.eyebrow, .muted, .btn.quiet) {
+		color: #5c4526;
 	}
 	.opinion {
 		min-height: 1.4em;

@@ -30,6 +30,48 @@
 }
 
 /*
+ * Eclipse, the festival on Lake Langano: its own site's black, ember and moonlight, and its
+ * type. Text is brighter and heavier than there, to be read on a phone in the midday sun.
+ */
+:root[data-theme='eclipse'] {
+	--olive: #070503;
+	--olive-deep: #000000;
+	--olive-raised: #17110b;
+	--line: #5b4226;
+	--gilt: #ffb962;
+	--gilt-fill: #ffb962;
+	--gilt-deep: #7d430c;
+	--vellum: #fff6e6;
+	--ink: #070503;
+	--muted: #e3cda9;
+	--peacock: #ffe07a;
+	--placeholder: #a88d69;
+	--available: #b7d982;
+	--out: #ff9d7a;
+	--heading: #ffe3ae;
+	--f-display: 'Anton', Impact, 'Arial Narrow', sans-serif;
+	--f-sans: 'Familjen Grotesk', 'Helvetica Neue', Arial, sans-serif;
+	--f-serif: var(--f-sans);
+	--pp-ground: #070503;
+}
+:root[data-theme='eclipse'] body {
+	font-weight: 500;
+	/* The sun behind the page's top edge, through the site's halftone. */
+	background:
+		linear-gradient(to bottom, transparent, var(--olive) 300px) no-repeat,
+		radial-gradient(circle, transparent 1.4px, var(--olive) 1.7px) 0 0 / 5px 5px,
+		radial-gradient(75% 300px at 50% 0, #a0642499, transparent) no-repeat,
+		var(--olive);
+}
+/* Headlines lean like the festival's own. */
+:root[data-theme='eclipse'] :is(h1, h2:not(.group-head)) {
+	transform: skewX(-8deg);
+}
+:root[data-theme='eclipse'] .note {
+	font-size: 17px;
+}
+
+/*
  * Rosebar, Addis Ababa: demo looks, picked in Settings. The rose's red for actions and serif
  * headings like the wordmark, on black (dark) or on white (light). Only tokens change.
  */

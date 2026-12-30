@@ -18,10 +18,12 @@ import {
 } from '../src/lib/shared/guest.ts';
 import { activeEvent, buildOrder, emptyCore, publicMenu } from '../src/lib/shared/logic.ts';
 import { NEARLY, PLACE_STATUSES, placeView } from '../src/lib/shared/places.ts';
+import { LOGO_MAX_BYTES } from '../src/lib/shared/logo.ts';
 import { applyOp } from '../src/lib/shared/reducer.ts';
 import { ORDER_STATUSES } from '../src/lib/shared/types.ts';
 import type {
 	CoreState,
+	EventLogo,
 	GuestOrderInput,
 	Op,
 	Order,
@@ -121,6 +123,10 @@ async function writeOp(env: Env, op: Op): Promise<CoreState> {
 					.bind(next.rev, data)
 					.run();
 		if (result.meta.changes === 1) {
+			if (op.type === 'event.logo' || op.type === 'event.delete') {
+				const old = core.events.find((e) => e.id === op.id)?.logo?.id;
+				if (old) await env.DB.prepare('DELETE FROM event_logos WHERE id = ?').bind(old).run();
+			}
 			if (op.type === 'event.delete') {
 				await env.DB.batch([
 					env.DB.prepare('DELETE FROM push_subs WHERE order_id IN (SELECT id FROM orders WHERE event_id = ?)').bind(op.id),
@@ -178,6 +184,8 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 		}
 		return json(env, menu);
 	}
+
+	if (route.startsWith('GET /api/logo/')) return logoPicture(env, path.slice('/api/logo/'.length));
 
 	if (route === 'GET /api/health') return json(env, { ok: true, pinSet: Boolean(env.BAR_PIN) });
 
@@ -239,8 +247,11 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	if (route === 'POST /api/ops') {
 		const { op } = await body<{ op: Op }>(req);
 		if (!op || typeof op.type !== 'string') throw new HttpError(400, 'Missing action.');
+		if (op.type === 'event.logo' && op.logo) throw new HttpError(400, 'Upload the picture instead.');
 		return json(env, { core: await writeOp(env, op) });
 	}
+
+	if (route === 'POST /api/events/logo') return json(env, { core: await setLogo(req, env) }, 201);
 
 	if (route === 'POST /api/orders') {
 		const input = await body<OrderInput>(req);
@@ -315,6 +326,56 @@ async function api(req: Request, env: Env, path: string, ctx: ExecutionContext):
 	}
 
 	throw new HttpError(404, 'Not found.');
+}
+
+// ---------------------------------------------------------------------------------------
+// Event logos
+
+/** The kind of picture, going by its first bytes rather than by what was claimed. */
+function pictureType(b: Uint8Array): string | null {
+	const tag = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
+	if (b[0] === 0x89 && tag(1, 4) === 'PNG') return 'image/png';
+	if (tag(0, 4) === 'RIFF' && tag(8, 12) === 'WEBP') return 'image/webp';
+	return null;
+}
+
+async function setLogo(req: Request, env: Env): Promise<CoreState> {
+	const { eventId, data, w, h, ink } = await body<Omit<EventLogo, 'id'> & { eventId: string; data: string }>(req);
+	if (typeof data !== 'string' || data.length > LOGO_MAX_BYTES * 1.4) {
+		throw new HttpError(400, 'That picture is too big. Try a smaller one.');
+	}
+	let bytes: Uint8Array;
+	try {
+		bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+	} catch {
+		throw new HttpError(400, 'That picture did not arrive whole. Try again.');
+	}
+	const type = pictureType(bytes);
+	if (!type) throw new HttpError(400, 'Use a PNG, JPG, SVG or WebP picture.');
+	const id = crypto.randomUUID();
+	await env.DB.prepare('INSERT INTO event_logos (id, type, data) VALUES (?, ?, ?)').bind(id, type, bytes.buffer).run();
+	try {
+		return await writeOp(env, { type: 'event.logo', id: String(eventId), logo: { id, w, h, ink } });
+	} catch (err) {
+		await env.DB.prepare('DELETE FROM event_logos WHERE id = ?').bind(id).run();
+		throw err;
+	}
+}
+
+async function logoPicture(env: Env, id: string): Promise<Response> {
+	const row = await env.DB.prepare('SELECT type, data FROM event_logos WHERE id = ?')
+		.bind(id)
+		.first<{ type: string; data: number[] }>();
+	if (!row) throw new HttpError(404, 'Not found.');
+	return new Response(new Uint8Array(row.data), {
+		headers: {
+			...corsHeaders(env),
+			'content-type': row.type,
+			'x-content-type-options': 'nosniff',
+			// A new picture gets a new id, so this one never changes.
+			'cache-control': 'public, max-age=31536000, immutable'
+		}
+	});
 }
 
 // ---------------------------------------------------------------------------------------

@@ -38,6 +38,7 @@
 	const look = $derived<ThemeId>(bar.core.theme ?? 'peacock');
 	const LOOKS: { id: ThemeId; ground: string; ink: string }[] = [
 		{ id: 'peacock', ground: '#2C331C', ink: '#E2B988' },
+		{ id: 'eclipse', ground: '#070503', ink: '#FFB962' },
 		{ id: 'rosebar', ground: '#111010', ink: '#FFFFFF' },
 		{ id: 'rosebar-light', ground: '#FAF7F5', ink: '#141212' }
 	];
@@ -164,7 +165,7 @@
 	<div class="card look">
 		<h2>Look</h2>
 		<p class="muted">
-			Dress the guest menu and these screens in a client's brand for a demo. Guests' phones
+			Dress the guest menu and these screens for an event or in a client's brand. Guests' phones
 			follow within about 15 seconds. Pick the Peacock to go back.
 		</p>
 		<div class="looks" role="radiogroup" aria-label="Look">
@@ -172,8 +173,12 @@
 				<label class="look-pick" class:on={look === l.id}>
 					<input type="radio" name="look" checked={look === l.id} onchange={() => setLook(l.id)} />
 					<span class="swatch" style:background={l.ground} style:color={l.ink} aria-hidden="true">
-						<img src={THEMES[l.id].mark} alt="" width="30" height="30" />
-						<span>Aa</span>
+						{#if THEMES[l.id].event}
+							<img class="partner" src={THEMES[l.id].event?.logo.src} alt="" />
+						{:else}
+							<img src={THEMES[l.id].mark} alt="" width="30" height="30" />
+							<span>Aa</span>
+						{/if}
 					</span>
 					<span>{THEMES[l.id].label}</span>
 				</label>
@@ -183,6 +188,10 @@
 </section>
 
 <style>
+	.partner {
+		width: 62px;
+		height: auto;
+	}
 	.new {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
