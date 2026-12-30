@@ -719,15 +719,15 @@
 	}
 	.opinion {
 		min-height: 1.4em;
-		margin: 0 auto;
+		margin: 6px auto 16px;
 		color: var(--gilt);
 	}
 	header {
 		text-align: center;
-		padding-bottom: 14px;
+		padding-bottom: 20px;
 	}
 	header h1 {
-		margin-top: 2px;
+		margin-top: 8px;
 	}
 
 	.tools {
