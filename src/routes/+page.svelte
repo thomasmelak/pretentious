@@ -13,6 +13,7 @@
 	import Peacock from '#lib/components/Peacock.svelte';
 	import Rose from '#lib/components/Rose.svelte';
 	import ProfileIcon from '#lib/components/ProfileIcon.svelte';
+	import ShareMenu from '#lib/components/ShareMenu.svelte';
 	import StrengthMeter from '#lib/components/StrengthMeter.svelte';
 	import { eventDate, money } from '#lib/format.ts';
 	import { calm } from '#lib/motion.ts';
@@ -378,6 +379,7 @@
 			{:else if ordering && !ordering.ok}
 				<p class="ordering off">{ordering.reason}</p>
 			{/if}
+			<ShareMenu name={menu.event.name} />
 		</header>
 
 		{#if canQueue || guest.resume}<HoldPlace open={canQueue} checkKey={menu.keys?.check} />{/if}

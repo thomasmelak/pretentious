@@ -240,6 +240,7 @@
 		display: flex;
 		gap: 4px;
 		overflow-x: auto;
+		scrollbar-width: none;
 		margin-inline: -6px;
 	}
 	nav a {

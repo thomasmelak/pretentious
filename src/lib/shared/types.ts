@@ -149,6 +149,8 @@ export interface Level {
 	unit: 'ml' | 'each';
 	full: number;
 	left: number;
+	/** Millilitres in one bottle, when it is counted by the bottle. */
+	size?: number;
 }
 
 /** 'open' is an order at an open bar: nobody pays for it. */
@@ -356,7 +358,7 @@ export type Op =
 	| { type: 'menu.shot'; eventId: string; recipeId: string; shot: Shot | null }
 	| { type: 'currency.set'; currency: string }
 	| { type: 'theme.set'; theme: ThemeId }
-	| { type: 'level.set'; id: string; unit: Level['unit']; full: number; left: number }
+	| { type: 'level.set'; id: string; unit: Level['unit']; full: number; left: number; size?: number }
 	| { type: 'level.clear'; id: string }
 	| { type: 'cost.set'; id: string; price: number; size: number; unit: Cost['unit'] }
 	| { type: 'cost.clear'; id: string }
