@@ -37,6 +37,15 @@
 		$$('[data-menu-link-wrap]').forEach((el) => { el.hidden = false; });
 	}
 
+	/* ---------- Live event button ---------- */
+	const live = cfg.liveEvent;
+	if (cfg.menuUrl && live && !(Date.now() > Date.parse(live.until))) {
+		$('#live-link').href = cfg.menuUrl;
+		if (live.label) $('#live-label').textContent = live.label;
+		$('#live-cta').hidden = false;
+		document.body.classList.add('is-live');
+	}
+
 	/* ---------- Navigation ---------- */
 	const nav = $('#nav');
 	const onScroll = () => nav.classList.toggle('stuck', scrollY > 40);
