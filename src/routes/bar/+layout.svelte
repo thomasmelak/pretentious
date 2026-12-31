@@ -125,6 +125,9 @@
 				<img src={theme.current.mark} alt="" width="40" height="40" />
 				<span class="eyebrow">Behind the bar</span>
 			</a>
+			{#if bar.active?.guestOrders}
+				<a class="btn small show-code" href="#/bar/code">Show code</a>
+			{/if}
 			<nav aria-label="Bar">
 				{#each tabs as tab (tab.id)}
 					<a href={tab.href} aria-current={here.startsWith(tab.id) ? 'page' : undefined}>
@@ -228,6 +231,9 @@
 		align-items: center;
 		gap: 10px;
 		padding: 8px 0;
+		text-decoration: none;
+	}
+	.show-code {
 		text-decoration: none;
 	}
 	.brand img {

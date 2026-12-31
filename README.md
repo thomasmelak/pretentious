@@ -86,6 +86,9 @@ and their page says how many are ahead and when it is their turn. Once called, a
 pick their drinks on the same page and send them, then pay at the bar. The code is the same one, so
 switching between the two does not void printed codes.
 
+"Show code", at the top of every staff screen, fills a phone or tablet with the same code as
+the printed one, for guests to scan at the bar, and keeps that screen awake.
+
 One person can run the bar from the Bartender screen. Call the next number, and the guest's order
 arrives on their card. Paid cash or Paid card sends it to be made, and "Handed over" finishes
 their place and calls the next guest in the same tap. Not here drops an unpaid order. The
