@@ -117,7 +117,8 @@ export const INGREDIENTS: Ingredient[] = [
 		['lemon-syrup', 'Lemon syrup'],
 		['blackcurrant-syrup', 'Blackcurrant syrup'],
 		['raspberry-syrup', 'Raspberry syrup'],
-		['peach-syrup', 'Peach syrup']
+		['peach-syrup', 'Peach syrup'],
+		['strawberry-syrup', 'Strawberry syrup']
 	]),
 	...ing('bitters', [
 		['angostura', 'Angostura bitters'],
